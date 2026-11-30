@@ -34,7 +34,7 @@ By working through this example design, you will learn how to:
 
 ### Included Features
 
-- **CXL Type-3** — M2S transactions targetted to LPDDR5-backed apertures and responses on S2M interface.
+- **CXL Type-3** — M2S transactions targeted to LPDDR5-backed apertures and responses on S2M interface.
 - **Selectable CXL configuration** — CXL2 68B flit or CXL3 256B flit; design automatically switches to use the correct mode based on link negotiation. For example, a CXL3 x8 Gen6 design when connected to a host with CXL2 capability only, switches to 68B flit encode/decode automatically.
 
 
@@ -42,12 +42,12 @@ By working through this example design, you will learn how to:
 
 - CPM6 hard IP, selected controller, configured as a **CXL Type-3** endpoint.
 - User-selectable CXL Protocol Mode (`68B` / `256B` Flit Mode) and link width (`X4`/`X8`) via the CED GUI.
-- VCS/UVM + Avery PCIe VIP simulation environment with a smoke test and a set of DMA/DMA-flavored regression tests per variant.
+- VCS/UVM + Avery PCIe VIP simulation environment with a sanity test (PCIe enumeration, CXL link-up, CXL.mem write/readback).
 - CED GUI driving a single parameterized build flow that assembles the correct sub-design, regenerates link parameters, and stages simulation files automatically.
 
 ## Design Architecture
 
-At a high level, the design provides a single CXL Type-3 endpoint (either CPM6 controller) advetizing a total of 16GB HDM to host. Inbound M2S requests are striped across 4 CPI interfaces. Each CPI interface connects to independent protocol agents each with a dedicated 4G memory bank. 
+At a high level, the design provides a single CXL Type-3 endpoint (either CPM6 controller) advertising a total of 16GB HDM to host. Inbound M2S requests are striped across 4 CPI interfaces. Each CPI interface connects to independent protocol agents each with a dedicated 4G memory bank.
 
 ```mermaid
 sequenceDiagram
@@ -68,14 +68,14 @@ sequenceDiagram
     FED-->>CPM6: NFI
     CPM6-->>Host: S2M DRS
 ```
-### Cxl.mem M2S Request Path
+### CXL.mem M2S Request Path
 
 1. Host sends supported CXL Type-3 M2S request opcodes to device.
 2. The CXL raw flit is made available from CPM6 hard IP to Flit Encode-Decode engine (included as part of Vivado CPM6 PS Wizard IP).
 3. The CPI interface carries this request which is converted to AXI transaction by protocol agent.
 4. The AXI interface is connected to memory via NoC.
 
-### Cxl.mem S2M Path
+### CXL.mem S2M Path
 
 1. The AXI response from memory is converted to response on CPI channel by protocol agent.
 2. The Flit encode engine creates the CXL flit with appropriate packing per specification.
@@ -104,7 +104,7 @@ The device side firmware (elf files available under `fw` directory) executes on 
 2. Managing the CXL Device status registers (including the basic required commands via the primary mailbox)
 3. CXL CDAT structure as required by specification via DOE mailbox capability in PCIe configuration space 
 4. Programming the host assigned HDM address to fabric based protocol agent for address remapping i.e. HDM address to device private memory address.
-The prebuilt elf provided follow the naming convention `zephyr_cX_cxlY.elf` where X indicates controller (`0` or `1`) and Y indicates CXL protocol mode (`2` for 68B and `3` for 256B mode). Use appropriate elf for designs.
+The prebuilt elf files provided follow the naming convention `zephyr_cX_cxlY.elf`, where X indicates the controller (`0` or `1`) and Y indicates the CXL protocol mode (`2` for 68B and `3` for 256B mode). Use the appropriate elf for your design.
 
 | ELF Name | Controller | CXL Protocol Mode | Design Configuration |
 |---|---|---|---|
@@ -158,7 +158,7 @@ The generation flow then:
 
 ## Performance Considerations
 
-- Performance depends on multiple factors; a few examples are the latency of the device (inlcuding the memory access latency), CXL credits advertized by the device, the slot on the host system, link bandwidth etc. CED advertizes 128 M2S Request and M2S data credits. Increase in number of these credits comes at a cost of increase in buffering and subsequent timing challenges.
+- Performance depends on multiple factors; a few examples are the latency of the device (including the memory access latency), CXL credits advertised by the device, the slot on the host system, link bandwidth etc. CED advertises 128 M2S Request and M2S data credits. Increase in number of these credits comes at a cost of increase in buffering and subsequent timing challenges.
 - Standard tools can be used to do a performance benchmark. Notably `memtester` is used for memory integrity and `Memory Latency Checker (MLC)` for latency and bandwidth measurements.
 
 ## Validation Flow
@@ -321,10 +321,10 @@ Finding the signal you want: DUT hierarchy is under
 path).
 
 #### Hardware Testing
-1. Download the boot.pdi and pld.pdi to program the FPGA. Select R5_0 as target and download the appropriate elf and run it. Instructions for OSPI bin file be available in a future release of the CED.
+1. Download the boot.pdi and pld.pdi to program the FPGA. Select R5_0 as target and download the appropriate elf and run it. Instructions for the OSPI bin file will be available in a future release of the CED.
 2. Recommend starting the host system from a cold boot.
 3. Boot up the system and see if the device is detected in `lspci` and `cxl list` for CXL HDM detection and HDM commit status.
 4. Check `numactl -H` to see if the CXL attached memory is already setup as a NUMA node. 
 5. If CXL attached memory is not setup as a NUMA node, check if DAX node exists under `/dev/`.
-6. If DAX node exists then use daxctl utility to inline the memory. As an example, if dax0.0 exists then `daxctl online-memory dax0.0` would show the CXL device as a separate NUMA node. This applies when there is a single CXL card connected to the host system.
+6. If a DAX node exists, use the daxctl utility to online the memory. As an example, if dax0.0 exists then `daxctl online-memory dax0.0` would show the CXL device as a separate NUMA node. This applies when there is a single CXL card connected to the host system.
 7. Use standard utilities (like `memtester` for memory sweep) for cxl traffic test.

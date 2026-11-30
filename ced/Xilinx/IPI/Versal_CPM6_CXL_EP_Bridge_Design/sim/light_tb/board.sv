@@ -1,42 +1,15 @@
 // ===========================================================================
-// board.sv - Path 2: standalone, Avery-VIP-free simulation harness for the
-// CXL Bridge design's EP side.
+// board.sv - Path 2: Avery-VIP-free simulation harness for the CXL Bridge
+// design's EP side.
 //
-// Modeled directly on the sibling CED design
-// Versal_CPM_PCIE_BMD_EP_Simulation_Design/cpm5_bmd/sim_files/board.v
-// (renamed to .sv here since this file needs SystemVerilog-only constructs -
-// see build_project_light.tcl's comment on file-type auto-detection)
-// and tests.vh (both read in full): same sys_clk_gen_ds instantiation
-// pattern, same `` `define SIMULATION``/`` `define XIL_TIMING`` (Xilinx
-// UNISIM simulation-only-path guards), same $test$plusargs("dump_all")
-// waveform-dump block.
+// Reusing bind_ps_vip/ps_vip_api_if pulls in UVM, which ships with VCS. Not
+// needed: Avery VIP ($AVERY_PCIE/$AVERY_SIM), the uvma_agents packages and
+// the Makefile flow of sim/standalone/. $CPM6_SECUREIP is still required.
 //
-// DEPENDENCY NOTE: this harness is NOT fully dependency-free. Reusing
-// bind_ps_vip/ps_vip_api_if (see below) pulls in `uvm_pkg`/`uvm_macros.svh`
-// - UVM itself, which ships bundled with VCS/Questa and is a far lower bar
-// than Avery's separately-licensed PCIe/CXL VIP. What this harness avoids:
-// Avery VIP ($AVERY_PCIE/$AVERY_SIM), the uvma_agents packages, and the
-// external Makefile machinery Path 1 (sim/standalone/) still needs all
-// three for. $CPM6_SECUREIP remains required either way - that is the
-// DUT's own netlist dependency, unavoidable in any path.
-//
-// SCOPE (deliberately limited): this harness does NOT attempt CXL.mem traffic generation or
-// link training - it instantiates ONLY the EP (design_1_wrapper), sequences
-// PS-VIP reset/clock via the confirmed bind_ps_vip mechanism, and exercises
-// ctrl_reg_ep's AXI-Lite CSR map (SCRATCH loopback, EP_CTRL_STS read) - see
-// csr_sanity_test.vh.
-//
-// UNRESOLVED (flagged, not silently assumed away - confirm once elaborated
-// in a real Vivado/VCS session, none available in this pass):
-//   1. The `bind versal_cips_ps_vip_0 ...` target below is a MODULE NAME
-//      (SystemVerilog `bind <module_name>` matches every instance of that
-//      module anywhere in the design, so it is depth/hierarchy-agnostic by
-//      construction). What's NOT confirmed: whether Vivado's `ps_wizard_0`
-//      IP actually generates a simulation companion module with this exact
-//      name for its internal CIPS-class block. If the fatal below fires,
-//      search the elaborated design for any module matching `*_ps_vip*`
-//      and adjust the bind target/module reference accordingly.
-//   2. csr_sanity_test.vh's routing choice (see that file's own header).
+// SCOPE: instantiates only the EP (design_1_wrapper), waits for the PS-VIP
+// reset/clock sequence, then exercises ctrl_reg_ep's AXI-Lite CSR map (SCRATCH
+// loopback, EP_CTRL_STS read) - see csr_sanity_test.vh. No CXL.mem traffic, no
+// link training.
 // ===========================================================================
 
 `timescale 1ps/1ps
@@ -47,11 +20,8 @@
 `include "../tb/ps_vip_api_pkg.svh"   // package ps_vip_api_pkg (defines R5_API, PS_CPM_CFG, etc.)
 `include "../tb/bind.ps_vip.sv"       // interface ps_vip_api_if + module bind_ps_vip (self-contained: imports uvm_pkg/ps_vip_api_pkg in its own headers)
 
-// Activates the module `` `include``-d above. NOT present in bind.ps_vip.sv
-// itself - this exact line is copied from ../tb/cpm6_vivado_binds.sv line 3
-// (that aggregator is not `` `include``-d here in full since its other 11
-// binds reference uvma_agents interface types not compiled in this
-// dependency-free path).
+// Same binds as ../tb/cpm6_vivado_binds.sv; its other binds need uvma_agents
+// interfaces, which are not compiled here.
 `ifndef QEMU_PS
 bind versal_cips_ps_vip_0 bind_ps_vip bind_ps_vip();
 `endif
@@ -64,8 +34,7 @@ module board;
 
   // CTRL1 (default) build - matches ../verif/dut_inst.sv's default branch.
   // Build the CTRL0 variant by swapping the port names below to match
-  // ctrl0/design_1_bd.tcl (unconfirmed - same open item as
-  // ../verif/dut_inst.sv item 1).
+  // ctrl0_cpi/design_1_bd.tcl.
   wire gt_refclk_p, gt_refclk_n;
 
   sys_clk_gen_ds #(.halfcycle(5000), .offset(0)) CLK_GEN_CTRL1 (
@@ -86,8 +55,7 @@ module board;
     .CTRL1_GT_0_gtx_p        ( ep_gtx_p ),
     .ctrl1_gt_refclk_0_clk_n ( gt_refclk_n ),
     .ctrl1_gt_refclk_0_clk_p ( gt_refclk_p )
-    // cxl1_pm_0, C{0,1,4,5}_CH0_LPDDR5_0, sys_clk{0,4}_0 unconnected -
-    // same open items as ../verif/dut_inst.sv.
+    // cxl1_pm_0, C{0,1,4,5}_CH0_LPDDR5_0, sys_clk{0,4}_0 unconnected.
   );
 
   // ------------------------------------------------------------------
@@ -124,11 +92,7 @@ module board;
     #3us;
 
     `uvm_info("BOARD", "Running CSR sanity check", UVM_NONE)
-    // SystemVerilog requires all block-item declarations to precede
-    // statements within the same seq_block. csr_sanity_test.vh declares
-    // local variables at its own top, so it's wrapped in its own nested
-    // begin/end to give its declarations a fresh block scope, since this
-    // outer `initial begin` already has statements above it.
+    // csr_sanity_test.vh declares locals, so it gets its own block scope.
     begin
       `include "csr_sanity_test.vh"
     end

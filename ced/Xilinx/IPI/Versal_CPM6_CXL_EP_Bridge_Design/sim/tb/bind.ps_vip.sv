@@ -1,5 +1,5 @@
-// Not all methods are implemented here (yet). To find the APIs, refer to
-// the PSX VIP Confluence page or go to a Vivado project's source file:
+// Not all methods are implemented here (yet). To find the APIs, go to a
+// Vivado project's PS VIP source file:
 //   <project>.gen/.../versal_cips_ps_vip_v1_0_1*_apis.sv
 interface ps_vip_api_if
   import uvm_pkg::*;
@@ -125,8 +125,8 @@ interface ps_vip_api_if
 
 endinterface
 
-// This module is designed to be bound into the PSX VIP module. The
-// embedded ps_vip_api_if acts as a passthrough container to the PSX
+// This module is designed to be bound into the PS VIP module. The
+// embedded ps_vip_api_if acts as a passthrough container to the PS
 // VIP's built-in APIs so that a UVM TB can call them. This module
 // also calls some of the APIs in a common manner. The bind definition
 // should be:

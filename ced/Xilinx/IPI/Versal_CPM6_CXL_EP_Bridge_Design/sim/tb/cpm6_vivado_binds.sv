@@ -1,4 +1,4 @@
-// Bound INSIDE PSX VIP
+// Bound INSIDE PS VIP
 `ifndef QEMU_PS
 bind versal_cips_ps_vip_0  bind_ps_vip                           bind_ps_vip();
 `endif
@@ -6,7 +6,6 @@ bind versal_cips_ps_vip_0  bind_ps_vip                           bind_ps_vip();
 `ifdef PCIE_LINK_PIPE
 bind SIP_CPM6              bind_pipe_translate                   bind_pipe_translate();
 `endif
-bind SIP_CPM6              bind_fast_sim                         bind_fast_sim();
 bind SIP_CPM6              bind_cdo_load#(SIM_CPM_CDO_FILE_NAME) bind_cdo_load();
 // Bound at CPM6 PL ports
 bind CPM6                  bind_efuse                            bind_efuse();

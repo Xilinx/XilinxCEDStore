@@ -111,8 +111,7 @@ TB_ORPHAN_FILES := $(SIM_ROOT)/tb/env/seq/axi_mst/cxl_mbox/cxl_mbox_pkg.svh \
                     $(SIM_ROOT)/tb/test/other/socket_dpi_pkg.sv \
                     $(SIM_ROOT)/tb/test/test_pkg.svh \
                     $(SIM_ROOT)/tb/generic_pipe621_if.sv \
-                    $(SIM_ROOT)/tb/bind.pipe_translate.sv \
-                    $(SIM_ROOT)/tb/bind.fast_sim.sv
+                    $(SIM_ROOT)/tb/bind.pipe_translate.sv
 
 compile c: $(DUT_SIM_DIR)/compile.sh
 	@echo "--- [1/2] Compiling DUT (Vivado-generated compile.sh) ---"
