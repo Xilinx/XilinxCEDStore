@@ -173,7 +173,7 @@ endif
 # Depending on simulator, it may be required to link the libraries to the
 # commands for compilation, optimization, etc.
 VIP_LIBS := uvm avery uvma_agents
-VIP_LIBS += $(if $(findstring VIVADO,$(CPM6_SRC)),$(mpty),svt_axi)
+VIP_LIBS += $(if $(findstring VIVADO,$(CPM6_SRC)),$(empty),svt_axi)
 SIP_LIBS := cpm6_secip
 VIV_LIBS := vivado_dut
 
@@ -653,7 +653,7 @@ else ifeq ($(SIM),vcs)
 o opt: OPT_CMD = vcs -full64 +nospecify -xlrm uniq_prior_final -ntb_opts uvm-1.1 \
                  -l vcs.opt.log work.tb_top +warn=noCNST-PPRW,noRT-NCMUCS,noUNGB $(VISCMD) \
                  $(AVERY_PLI)/lib.linux/libtb_vcs64.a -P $(AVERY_PLI)/tb_vcs64.tab +vpi \
-                 +warn=noUII-L -reportstats $(OPT_EXTRA)
+                 +warn=noUII-L -reportstats -licqueue -licwait 3 $(OPT_EXTRA)
 endif
 
 o opt: chk_sim chk_debug chk_sim_work_dir chk_questa_ini
@@ -724,7 +724,7 @@ else ifeq ($(SIM),vcs)
   PRE_SIM_CMD += echo "run 0" >> $(ODIR)/uclirun.do;
  endif
  PRE_SIM_CMD += if [ -f $(SIM_WORK_DIR)/nocattrs.dat ]; then ln -s ../nocattrs.dat $(ODIR)/nocattrs.dat; fi;
- SIM_CMD = ../simv -no_save -l $(LOGFILE) -reportstats -licqueue -licwait 1 \
+ SIM_CMD = ../simv -no_save -l $(LOGFILE) -reportstats -licqueue -licwait 3 \
            $(VCSSEED) $(SIM_SO_LIBS) $(SIM_EXTRA) \
            +UVM_TESTNAME=$(TEST) +UVM_VERBOSITY=UVM_$(VERBOSITY) \
            $(VIEWMODE) $(DOCMD) -reportstats $(PARG)
@@ -1041,7 +1041,7 @@ ifeq ($(DUT_CLIBS),MANY)
 endif
 endif
 	@echo "INFO: Checking to make sure all compiled libraries are referenced in $(LIB_FILE)"
-	for clib in $(VIP_LIBS) $(DUT_LIBS); do \
+	for clib in $(strip $(VIP_LIBS) $(DUT_LIBS)); do \
       physname=`basename $(CLIBS_PATH)`/$$clib; \
       if [ $$(grep -c "^$$clib " $(LIB_FILE)) -eq 0 ]; then \
         sed -i "/AutoLibMapping/a $$clib $(REF_CHAR) $$physname" $(LIB_FILE); \
@@ -1072,7 +1072,7 @@ endif
       sed -i '1a default : workvcs' $(LIB_FILE); \
 	fi
 	@echo "INFO: Checking to make sure all compiled libraries are referenced in $(LIB_FILE)"
-	for clib in $(VIP_LIBS) $(DUT_LIBS); do \
+	for clib in $(strip $(VIP_LIBS) $(DUT_LIBS)); do \
       physname=`basename $(CLIBS_PATH)`/$$clib; \
       if [ $$(grep -c "$$clib " $(LIB_FILE)) -eq 0 ]; then \
         sed -i "/OTHERS/i $$clib $(REF_CHAR) $$physname" $(LIB_FILE); \
@@ -1360,7 +1360,7 @@ $(CLIBS_PATH)/vivado_dut/PASS_SV: \
                      $(DUT_SV) $(DUT_INCD) \
                      -l clibs/vlog.vivado_dut.log
 $(CLIBS_PATH)/vivado_dut/PASS_SV $(CLIBS_PATH)/vivado_dut_KDB/PASS_SV: \
-  VIVADO_DUT_CMD_S = vlogan -full64 -sverilog \
+  VIVADO_DUT_CMD_S = vlogan -full64 -sverilog -timescale=1ns/1ps \
                      -work vivado_dut \
                      $(DUT_SV) $(DUT_INCD) \
                      -l clibs/vlogan.vivado_dut.log
@@ -1394,7 +1394,7 @@ ifeq ($(DEBUG),0)
 	fi
 ifeq ($(DUT_CLIBS),MANY)
 	cd $(SIM_WORK_DIR); \
-    $(FW_ROOT)/sim_common/vivado_dut_compile.bash compile.sh $(SIM) -sv $(wordlist 1,3,$(VIVADO_DUT_CMD_S)) 
+    $(FW_ROOT)/sim_common/vivado_dut_compile.bash compile.sh $(SIM) -sv $(wordlist 1,4,$(VIVADO_DUT_CMD_S)) 
 else
 	cd $(SIM_WORK_DIR); eval $(VIVADO_DUT_CMD_S)
 endif
@@ -1420,7 +1420,7 @@ ifeq ($(DEBUG),1)
 ifeq ($(DUT_CLIBS),MANY)
 	$(call resolve_snps_sim_setup); \
     cd $(SIM_WORK_DIR); \
-    $(FW_ROOT)/sim_common/vivado_dut_compile.bash compile.sh $(SIM) -sv $(wordlist 1,3,$(VIVADO_DUT_CMD_S)) -kdb 
+    $(FW_ROOT)/sim_common/vivado_dut_compile.bash compile.sh $(SIM) -sv $(wordlist 1,4,$(VIVADO_DUT_CMD_S)) -kdb 
 else
 	$(call resolve_snps_sim_setup); \
     cd $(SIM_WORK_DIR); \
@@ -1640,7 +1640,7 @@ ifeq ($(SIM),questa)
  SREGR_SIM_CHECK = work/tb_top_opt
  SREGR_SIM_LABEL = questa
 else ifeq ($(SIM),vcs)
- SREGR_SIM_CMD = ../../simv -no_save -ucli -reportstats -licqueue -licwait 1 -do ../uclirun.do
+ SREGR_SIM_CMD = ../../simv -no_save -ucli -reportstats -licqueue -licwait 3 -do ../uclirun.do
  SREGR_SEED_FLAG = +ntb_random_seed=
  SREGR_LOGFILE = vcsrun.log
  SREGR_SIM_CHECK = simv
