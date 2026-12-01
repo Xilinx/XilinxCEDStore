@@ -712,7 +712,16 @@ proc platform_apply_ps_props {ps} {
   }
   set kept 0
   set ospi_off [platform_ospi_window_used $ps]
+  # SYSMON slot numbers (SMON_MEAS<n>) differ per device: look up each channel's slot by its NAME in the untouched defaults
+  foreach {slot cfg} [get_property CONFIG.PS_PMC_CONFIG_INTERNAL $tmp] {
+    if { [string match {SMON_MEAS[0-9]*} $slot] } { lappend slot_of([dict get $cfg NAME]) $slot }
+  }
   foreach {name value} [platform_ps_props] {
+    if { [string match {*SMON_MEAS[0-9]*} $name] } {
+      set ch [dict get $value NAME]
+      if { ![info exists slot_of($ch)] } { puts "INFO: platform: SYSMON channel $ch is not on this device, skipped"; continue }
+      set name "CONFIG.PS_PMC_CONFIG([lindex [lsort -dictionary $slot_of($ch)] 0])"
+    }
     if { $ospi_off && $name eq "CONFIG.PS_PMC_CONFIG(PMC_OSPI_PERIPHERAL)" } {
       puts "INFO: platform: OSPI left disabled (its 0xC000_0000 window is already used by the design)"
       set value {PRIMARY_ENABLE 0 SECONDARY_ENABLE 0 IO PMC_MIO_0:13 MODE Single}
