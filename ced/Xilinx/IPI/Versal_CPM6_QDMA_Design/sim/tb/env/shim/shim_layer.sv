@@ -69,13 +69,13 @@ class shim_layer extends uvm_component;
       `uvm_info("SHIM", $sformatf("Assigned vif_vip[1] to VIP with %0d lanes to port 1", vif_vip[1].size()), UVM_MEDIUM)
     end
     else if (link_width[0] > 0) begin
-      // pass vif to vip (only one controller for now)
+      // pass vif to vip (only one controller)
       vip.configure(APCI_DEVICE_rc, 1); // max 1 port
       vip.assign_vi(0, vif_vip[0]);
       `uvm_info("SHIM", $sformatf("Assigned vif_vip[0] to VIP with %0d lanes to port 0", vif_vip[0].size()), UVM_MEDIUM)
     end
     else if (link_width[1] > 0) begin
-      // pass vif to vip (only one controller for now)
+      // pass vif to vip (only one controller)
       vip.configure(APCI_DEVICE_rc, 1); // max 1 port
       vip.assign_vi(0, vif_vip[1]);
       `uvm_info("SHIM", $sformatf("Assigned vif_vip[1] to VIP with %0d lanes to port 0", vif_vip[1].size()), UVM_MEDIUM)
@@ -237,7 +237,7 @@ class cfgspc_cb extends apci_callbacks;
 
   // - Unroll generic_config to the config space of the agent
   // - Change a reg field by csp.<capability handle>.<reg_field>, you can find
-  //   the capabilities and fields in $AVERY_PCIE/sip/apci_all_caps.svh
+  //   the capabilities and fields in $AVERY_PCIE/svip/apci_all_caps.svh
   // - To remove a capability structure, set the handle to the cap to null in 
   //   below callback i.e. csp.msi = null;
   // - When we modify a reg field that changes the size of a capability, we

@@ -62,11 +62,9 @@ class test_qdma_h2c_c2h_mm_Mfnc_MQ extends qdma_base_test;
     phase.drop_objection(this);
   endfunction
 
-  // seq_enum's default enum_timeout (250us, uvma-pcie-sim-framework/cpm6/common/
-  // test/seq/seq_enum.sv) is not enough once VFs are enumerated on this CED --
-  // measured: 1PF+8VF enumeration runs at ~15.4us/VF, needing ~330-350us total
-  // on this CED's link config. Override via pre_enum_seq(), outside the shared
-  // framework file, rather than editing seq_enum.sv directly.
+  // seq_enum's default enum_timeout (250us) is not enough once VFs are
+  // enumerated on this CED: 1PF+8VF enumeration runs at ~15.4us/VF, ~330-350us
+  // in total.
   virtual task pre_enum_seq();
     bus_enum.enum_timeout = 500us;
   endtask
@@ -176,10 +174,7 @@ class test_qdma_h2c_c2h_mm_Mfnc_MQ extends qdma_base_test;
 
         // Default (no plusarg) randomization is capped to a small range so an
         // unconstrained run can't drive an unbounded number/size of DMA
-        // transfers -- NUM_Q_TEST=21 x PIDX=51 x DMA_BYTE_CNT=14208 (all
-        // random) produced a single queue needing ~1.18ms and
-        // 8255 TLPs just to complete, and other queues never even started.
-        // An explicit +NUM_Q_TEST/+PIDX/+DMA_BYTE_CNT plusarg is NOT capped
+        // transfers. An explicit +NUM_Q_TEST/+PIDX/+DMA_BYTE_CNT plusarg is NOT capped
         // by these and can still use the full c_num_q/c_pidx/c_dma_byte_cnt
         // range above. NUM_VF_TEST has no "no plusarg" random range -- unlike
         // PF, omitting +NUM_VF_TEST means VF-off (0), not a random VF count.
@@ -277,6 +272,55 @@ class test_qdma_h2c_c2h_mm_Mfnc_MQ extends qdma_base_test;
         end
       join_any
       disable fork;
+
+      // Independent second confirmation: read the HW context back for every
+      // qid the scoreboard counted complete, and confirm the hardware's own
+      // CIDX (bits[15:0] of the HW H2C/C2H context, PG302 Table 7) matches
+      // software's pidx bookkeeping. A byte-count/writeback match alone does
+      // not prove hardware actually drained the ring to the expected point.
+      if (dma_req_proc.test_done) begin
+        bit [255:0] ctxt_data;
+        bit         ok;
+        int         polls;
+        foreach (dma_req_proc.h2c_trfr_done[wq]) begin
+          issue_ind_ctxt_op_nf(11'(wq), MDMA_CTXT_SELC_DSC_HW_H2C, MDMA_CTXT_CMD_RD, ok, polls);
+          if (!ok)
+            `uvm_error("DMA_SCOREBOARD",
+              $sformatf("HW CTXT CIDX H2C: qid=%0d IND_CTXT_CMD BUSY stuck (%0d polls)", wq, polls))
+          else begin
+            read_ind_ctxt_data(ctxt_data);
+            if (ctxt_data[15:0] != 16'(pidx))
+              `uvm_error("DMA_SCOREBOARD",
+                $sformatf("HW CTXT CIDX MISMATCH H2C: qid=%0d got=0x%04h exp=0x%04h",
+                          wq, ctxt_data[15:0], pidx))
+            else
+              `uvm_info("DMA_SCOREBOARD",
+                $sformatf("HW CTXT CIDX H2C PASS: qid=%0d cidx=0x%04h", wq, ctxt_data[15:0]), UVM_NONE)
+          end
+        end
+        foreach (dma_req_proc.c2h_trfr_done[wq]) begin
+          issue_ind_ctxt_op_nf(11'(wq), MDMA_CTXT_SELC_DSC_HW_C2H, MDMA_CTXT_CMD_RD, ok, polls);
+          if (!ok)
+            `uvm_error("DMA_SCOREBOARD",
+              $sformatf("HW CTXT CIDX C2H: qid=%0d IND_CTXT_CMD BUSY stuck (%0d polls)", wq, polls))
+          else begin
+            read_ind_ctxt_data(ctxt_data);
+            if (ctxt_data[15:0] != 16'(pidx))
+              `uvm_error("DMA_SCOREBOARD",
+                $sformatf("HW CTXT CIDX MISMATCH C2H: qid=%0d got=0x%04h exp=0x%04h",
+                          wq, ctxt_data[15:0], pidx))
+            else
+              `uvm_info("DMA_SCOREBOARD",
+                $sformatf("HW CTXT CIDX C2H PASS: qid=%0d cidx=0x%04h", wq, ctxt_data[15:0]), UVM_NONE)
+          end
+        end
+        `uvm_info("DMA_SCOREBOARD", "HW CTXT CIDX CHECK: complete", UVM_NONE)
+      end else begin
+        `uvm_warning("DMA_SCOREBOARD",
+          $sformatf({"HW CTXT CIDX CHECK: SKIPPED -- test_done=0 (timeout). ",
+                     "qid_cmp_cnt=%0d/%0d. HW CTXT CIDX check cannot run: DMA did not complete."},
+                    dma_req_proc.qid_cmp_cnt, dma_req_proc.qid_in_test))
+      end
 
     phase.drop_objection(this);
   endtask

@@ -165,7 +165,7 @@ if { $bCheckIPsPassed != 1 } {
 
 # Procedure to create entire design; Provide argument to make
 # procedure reusable. If parentCell is "", will use root.
-proc create_root_design { parentCell } {
+proc create_root_design { parentCell link_width } {
 
   variable script_folder
   variable design_name
@@ -213,6 +213,7 @@ proc create_root_design { parentCell } {
     CONFIG.num_pfs {1} \
     CONFIG.num_queues {256} \
     CONFIG.num_vfs {8} \
+    CONFIG.num_vfs_pf0 {8} \
     CONFIG.traf_man_intf {true} \
   ] $cpm6_qdma_0
 
@@ -303,14 +304,26 @@ proc create_root_design { parentCell } {
   set constant_1 [ create_bd_cell -type ip -vlnv xilinx.com:ip:xlconstant constant_1 ]
 
   # Create instance: ps_wizard_0, and set properties
+  # Controller 1 lane placement. X2 uses CPIPE lane location 6 (lanes
+  # reversed) with QUAD3_REFCLK0; for other widths the VPK360 board-aware
+  # CPM6 configuration (CPM6_BOARD) selects the lanes and reference clock.
+  set x2_lane_loc {}
+  set x2_refclk   {}
+  if {$link_width eq "X2"} {
+    set x2_lane_loc [list \
+      CONFIG.CPM6_CONFIG(CPM6_CTRL1_CPIPE_LANE_LOC) {6} \
+      CONFIG.CPM6_CONFIG(CPM6_CTRL1_CPIPE_LANE_REVERSAL_EN) {1} ]
+    set x2_refclk [list \
+      CONFIG.CPM6_CONFIG(CPM6_CTRL1_REFCLK) {QUAD3_REFCLK0} ]
+  }
   set ps_wizard_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:ps_wizard ps_wizard_0 ]
   set_property -dict [list \
     CONFIG.CPM6_CONFIG(CPM6_AXI_PL0_IF) {1} \
     CONFIG.CPM6_CONFIG(CPM6_AXI_PL1_IF) {1} \
     CONFIG.CPM6_CONFIG(CPM6_AXI_PL3_IF) {1} \
+    CONFIG.CPM6_CONFIG(CPM6_BOARD) {VPK360} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_CFG_STATUS_IF) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_CPIPE_LANE_LOC) {6} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_CPIPE_LANE_REVERSAL_EN) {1} \
+    {*}$x2_lane_loc \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_DMA_APERTURE0_BASEADDR) {0x0000_0000_0000_0000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_DMA_APERTURE0_INTERLEAVE) {None} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_DMA_APERTURE0_LIMITADDR) {0x0000_0000_0000_FFFF} \
@@ -333,7 +346,7 @@ proc create_root_design { parentCell } {
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION1_TRGTADDR) {0x0000_0000_0200_0000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_LANE_RATE) {64.0_GT/s} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_LINK_IDE_STREAM_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LINK_WIDTH) {X2} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LINK_WIDTH) $link_width \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_MMIO_APERTURE0_BASEADDR) {0x0000_0000_0200_0000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_MMIO_APERTURE0_DEST) {CPM_AXI_PL3} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_MMIO_APERTURE0_LIMITADDR) {0x0000_0000_03FF_FFFF} \
@@ -342,38 +355,39 @@ proc create_root_design { parentCell } {
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_NUM_INBOUND_REGIONS) {2} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_NUM_MMIO_APERTURES) {1} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PERST) {PS_MIO_19} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR0_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR0_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR0_SIZE) {128} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR1_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR1_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR1_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR1_SIZE) {256} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR2_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR2_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR2_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR2_SIZE) {4} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR3_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR3_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR4_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR4_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR5_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR5_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR3_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR3_SIZE) {4} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR4_EN) {0} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR5_EN) {0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_BIR) {BAR_0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_EN) {1} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_PBA_OFFSET) {0x15000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_TABLE_OFFSET) {0x14000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_VECTORS) {8} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PROTOCOL) {PCIE_6_1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_REFCLK) {QUAD3_REFCLK0} \
+    {*}$x2_refclk \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_SELECTIVE_IDE_STREAM_EN) {1} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_SRIOV_CAP_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR0_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR0_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR0_SIZE) {128} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR1_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR1_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR1_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR1_SIZE) {32} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR2_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR2_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR3_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR3_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR4_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR4_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR5_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR5_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_FIRST_VF_OFFSET) {4} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR2_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR2_SIZE) {4} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR3_EN) {0} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR4_EN) {0} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR5_EN) {0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_MSIX_BIR) {BAR_0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_MSIX_EN) {1} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_MSIX_PBA_OFFSET) {0x15000} \
@@ -388,7 +402,7 @@ proc create_root_design { parentCell } {
     CONFIG.PS_PMC_CONFIG(CPM6_AXI_PL0_IF) {1} \
     CONFIG.PS_PMC_CONFIG(CPM6_AXI_PL1_IF) {1} \
     CONFIG.PS_PMC_CONFIG(CPM6_AXI_PL3_IF) {1} \
-    CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_LINK_WIDTH) {X2} \
+    CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_LINK_WIDTH) $link_width \
     CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_MODE) {DMA_BRIDGE} \
     CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_PERST) {PS_MIO_19} \
     CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_PROTOCOL) {PCIE_6_1} \
@@ -466,7 +480,7 @@ connect_bd_intf_net -intf_net [get_bd_intf_nets cpm6_qdma_0_PCIE_MSIX] [get_bd_i
   connect_bd_intf_net -intf_net ctrl0_gt_refclk_0_1 [get_bd_intf_ports ctrl1_gt_refclk_0] [get_bd_intf_pins ps_wizard_0/ctrl1_gt_refclk]
   connect_bd_intf_net -intf_net ps_wizard_0_CPM_PCIE_AXI_NOC0 [get_bd_intf_pins ps_wizard_0/CPM_PCIE_AXI_NOC0] [get_bd_intf_pins axi_noc2_0/S00_AXI]
   connect_bd_intf_net -intf_net ps_wizard_0_CPM_PCIE_AXI_NOC1 [get_bd_intf_pins ps_wizard_0/CPM_PCIE_AXI_NOC1] [get_bd_intf_pins axi_noc2_0/S01_AXI]
-  connect_bd_intf_net -intf_net ps_wizard_0_CTRL0_GT [get_bd_intf_ports CTRL1_GT_0] [get_bd_intf_pins ps_wizard_0/CTRL1_GT]
+  connect_bd_intf_net -intf_net ps_wizard_0_CTRL1_GT [get_bd_intf_ports CTRL1_GT_0] [get_bd_intf_pins ps_wizard_0/CTRL1_GT]
   connect_bd_intf_net -intf_net ps_wizard_0_cpm_axi_pl0 [get_bd_intf_pins ps_wizard_0/cpm_axi_pl0] [get_bd_intf_pins axi_bram_ctrl_0/S_AXI]
   connect_bd_intf_net -intf_net ps_wizard_0_cpm_axi_pl1 [get_bd_intf_pins ps_wizard_0/cpm_axi_pl1] [get_bd_intf_pins axi_bram_ctrl_1/S_AXI]
   connect_bd_intf_net -intf_net ps_wizard_0_cpm_axi_pl3 [get_bd_intf_pins ps_wizard_0/cpm_axi_pl3] [get_bd_intf_pins smartconnect_0/S00_AXI]
@@ -496,7 +510,7 @@ connect_bd_intf_net -intf_net [get_bd_intf_nets qdma_s_axi_reg] [get_bd_intf_pin
   connect_bd_net -net ps_wizard_0_cpm_pcie_axi_noc1_clk  [get_bd_pins ps_wizard_0/cpm_pcie_axi_noc1_clk] \
   [get_bd_pins axi_noc2_0/aclk1]
   connect_bd_net -net ps_wizard_0_dma0_irq  [get_bd_pins ps_wizard_0/dma1_irq] \
-  [get_bd_pins cpm6_qdma_0/hdma_irq] \
+  [get_bd_pins cpm6_qdma_0/dma_irq] \
   [get_bd_pins axis_ila_1/probe0]
   set_property HDL_ATTRIBUTE.DEBUG {true} [get_bd_nets ps_wizard_0_dma0_irq]
   connect_bd_net -net ps_wizard_0_noc_axi_pmc0_clk  [get_bd_pins ps_wizard_0/noc_axi_pmc0_clk] \
@@ -541,6 +555,9 @@ connect_bd_intf_net -intf_net [get_bd_intf_nets qdma_s_axi_reg] [get_bd_intf_pin
 # MAIN FLOW
 ##################################################################
 
-create_root_design ""
+# Link width (X2 or X8) comes from the CED's CTRL_LINK_WIDTH option (run.tcl);
+# X2 when this script is sourced on its own.
+if {![info exists link_width]} { set link_width X2 }
+create_root_design "" $link_width
 
 

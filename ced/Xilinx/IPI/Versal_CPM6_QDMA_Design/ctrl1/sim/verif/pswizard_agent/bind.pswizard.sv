@@ -1,10 +1,9 @@
+`timescale 1ns/1ps
 // bind.pswizard.sv — Bind ps_wizard interface monitor to the BD top-level
 // module's wires.
 //
-// This CED's own Vivado-generated BD top wrapper is named "cpm6_qdma" (see
-// qdma_ced_test.gen/sources_1/bd/cpm6_qdma/sim/cpm6_qdma.v). Every signal
-// referenced here was confirmed present, with identical names, against that
-// generated netlist.
+// Bind target: the BD top module cpm6_qdma
+// (qdma_ced_test.gen/sources_1/bd/cpm6_qdma/sim/cpm6_qdma.v).
 //
 // All BD top wires are declared as input ports so that the bind statement's
 // (.*) connects them via standard port resolution (IEEE 1800-2017 section
@@ -307,5 +306,3 @@ module bind_pswizard
 
 endmodule : bind_pswizard
 `default_nettype none
-
-bind cpm6_qdma bind_pswizard bind_pswizard_inst (.*);

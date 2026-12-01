@@ -5,17 +5,16 @@
 | Item | Summary |
 |---|---|
 | **Primary Purpose** | Demonstrates the CPM6 QDMA IP core (`cpm6_qdma_v1_0`) -- a multi-queue, context-based DMA IP built in PL fabric on top of the CPM6 hard IP's DMA Bridge interface -- with H2C/C2H descriptor-ring traffic |
-| **Configurations** | Single variant: CPM6 Controller 1 only (`ctrl1/`); `Controller_0`/`Dual_Controller` are not yet offered |
+| **Configurations** | CPM6 Controller 1, Memory Mapped (`ctrl1/`) or Streaming (`ctrl1_st/`) DMA |
 | **Example Type** | IP Example Design (CED) |
 | **Target Audience** | Verification/FPGA engineers validating the CPM6 QDMA IP core's multi-queue DMA datapath |
 | **Devices Supported** | Versal devices with CPM6 hard IP (`vsvc3340` package family) -- `xc2vp3602-vsvc3340-2MHP-e-S` |
 | **Tools Required** | Vivado 2026.1.1, VCS/Verdi X-2025.06-SP2 with UVM 1.1, Avery PLI/apci-xactor 2025.3_1, CPM6 Secure IP package |
 | **Simulators Validated** | VCS (waveform viewing via Verdi) |
-| **Boards Validated** | N/A -- no board is registered; this CED is part-only |
-| **Pre-Built Images** | Not available |
-| **Key Features Shown** | Multi-queue H2C/C2H MM DMA via `cpm6_qdma_v1_0`'s descriptor-ring engine, SR-IOV (8 VFs behind 1 PF), PCIe Gen6 X2 link, POLL mode |
-| **Not Intended For** | Production deployment, performance benchmarking, hardware bring-up (no board/JTAG/PCIe-host flow) |
-| **Time to First Success** | ~20-30 minutes (compile + optimize + simulate, order of magnitude) -- not independently measured for this CED |
+| **Board Part** | None selected in the Vivado project -- the design targets the supported part directly. The CPM6 configuration is set up for the VPK360 board (`CPM6_BOARD=VPK360`), so GT lanes and PERST are allocated as per the VPK360 schematic -- see [Board Configuration](#board-configuration) |
+| **Key Features Shown** | Multi-queue H2C/C2H MM or stream DMA via `cpm6_qdma_v1_0`'s descriptor-ring engine, SR-IOV (8 VFs behind 1 PF), PCIe Gen6 X2 or X8 link, POLL mode |
+| **Not Intended For** | Production deployment, performance benchmarking |
+| **Time to First Success** | ~20-30 minutes (compile + optimize + simulate) |
 
 ---
 
@@ -24,7 +23,7 @@
 This example design demonstrates the CPM6 QDMA IP core (`cpm6_qdma_v1_0`) -- a full multi-queue, context-based DMA IP implemented in PL fabric -- layered on top of CPM6 Controller 1's hard-IP DMA Bridge interface as a PCIe Gen6 Endpoint. The `cpm6_qdma_0` cell here provides real QDMA semantics: per-queue descriptor rings, SW/HW contexts, and a writeback/completion path, all driven by a UVM testbench issuing real PCIe traffic.
 
 By working through this example design, you will learn how to:
-- Configure CPM6 Controller 1 in DMA Bridge mode (PCIe Gen6, link width X2) with SR-IOV (1 PF + 8 VFs)
+- Configure CPM6 Controller 1 in DMA Bridge mode (PCIe Gen6, link width X2 or X8) with SR-IOV (1 PF + 8 VFs)
 - Program QDMA queue contexts, descriptor rings, and function-map registers over the PCIe link
 - Drive multi-queue H2C/C2H DMA traffic and observe per-queue completion via byte-count tracking and writeback
 - Build and run the simulation using VCS, with optional Verdi/FSDB waveform viewing
@@ -34,16 +33,40 @@ By working through this example design, you will learn how to:
 - **Multi-queue H2C/C2H MM DMA** -- descriptor-ring-based host-to-card and card-to-host transfers, one test class covering both directions across an arbitrary number of queues/PFs
 - **SR-IOV** -- 1 PF, 8 VFs (`CPM6_CTRL1_SRIOV_CAP_EN=1`, `CPM6_CTRL1_VFG0_TOTAL_VFS=8`)
 - **MSI-X interrupt generation** -- 8 vectors/function (`CPM6_CTRL1_PF0_MSIX_VECTORS 8`); POLL (`+IRQ_EN=0`) is the default and preferred completion mode -- INTERRUPT (`+IRQ_EN=1`) is not supported when VFs are in use
-- **PCIe Gen6 X2 link** -- lane rate selectable (16.0/32.0/64.0 GT/s) via the CED GUI; link width is fixed at X2 for this CED
+- **PCIe Gen6 link** -- lane rate (16.0/32.0/64.0 GT/s) and link width (X2/X8) selectable via the CED GUI
+- **Streaming DMA option** -- H2C/C2H AXI4-Stream with a register-driven C2H packet generator; see [Streaming Design](#streaming-design)
 
 ## Features
 
 - CPM6 hard IP, Controller 1, configured as a **DMA Bridge** endpoint (`CPM6_CTRL1_MODE=DMA_BRIDGE`, `CPM6_CTRL1_PROTOCOL=PCIE_6_1`) -- the QDMA-specific behavior (rings, contexts) is NOT a CPM6 hard-IP mode; it comes entirely from the `cpm6_qdma_v1_0` PL IP core layered on top (see [Design Architecture](#design-architecture)).
-- User-selectable PCIe lane rate (`16.0_GT/s`/`32.0_GT/s`/`64.0_GT/s`) via the CED GUI; link width fixed at `X2`.
 - SR-IOV: 1 PF, 8 VFs, `VFG0_FIRST_VF_OFFSET=4`.
+- Board-aware CPM6 configuration: `CPM6_BOARD=VPK360`, so lane and PERST allocation follow the VPK360 schematic -- see [Board Configuration](#board-configuration).
 - 3 DMA apertures (2 real BRAM-backed PL ports + 1 NoC-routed descriptor (DSC) memory access path) -- see [DMA Subsystem](#dma-subsystem).
 - MSI-X: 8 vectors/function, table/PBA offsets `0x14000`/`0x15000`.
 - VCS/UVM + Avery PCIe VIP simulation environment with a single, parameterized multi-queue H2C/C2H MM DMA test.
+
+## Board Configuration
+
+The CPM6 hard IP is currently configured to allocate PCIe lanes and PERST as per the **VPK360** board schematic. In `ctrl1/design_1_bd.tcl`, `ps_wizard_0` sets:
+
+```
+CONFIG.CPM6_CONFIG(CPM6_BOARD) {VPK360}
+```
+
+With the board selected in the CPM6 configuration, the GT lane assignment and the PERST pin follow the VPK360 board connections for whichever link width is configured -- including widths narrower than the board's full lane count, such as this CED's fixed X2 link. Only the CPM6 configuration is board-aware: no Vivado board part is selected for the project, and the design targets the supported part directly.
+
+## Choosing a Configuration
+
+These are the only options presented at generation time; everything else in the block design is set by the CED.
+
+| CED GUI option | Parameter | Values | Default |
+|---|---|---|---|
+| Controller selection | `CTRL_CONFIG.VALUE` | `Controller_1` | `Controller_1` |
+| Link Speed | `CTRL_LANE_RATE.VALUE` | `64.0_GT/s`, `32.0_GT/s`, `16.0_GT/s` | `64.0_GT/s` |
+| DMA mode | `DMA_MODE.VALUE` | `Memory_Mapped`, `Streaming` | `Memory_Mapped` |
+| Link width | `CTRL_LINK_WIDTH.VALUE` | `X2`, `X8` | `X2` |
+
+The generated DUT top-level module is `ctrl1_qdma_ep` (Memory Mapped) or `ctrl1_qdma_st_ep` (Streaming).
 
 ## Design Architecture
 
@@ -68,8 +91,6 @@ At a high level, `cpm6_qdma_0` (the QDMA IP core) sits between CPM6 Controller 1
 
 ![Versal CPM6 QDMA block diagram](cpm6_qdma_g6x2_mm.png)
 
-`cpm6_qdma_g6x2_mm.png` is exported directly from this design's own BD via `write_bd_layout`.
-
 ## Files & Infrastructure Diagram
 
 This diagram shows the full UVM testbench stack and how it connects to the DUT boundary.
@@ -93,7 +114,7 @@ flowchart TB
         RSTIF["reset_if"]
     end
 
-    subgraph DUT["DUT: design_1_wrapper"]
+    subgraph DUT["DUT: ctrl1_qdma_ep"]
         CPM6SEC["CPM6 Secure IP"]
         QDMAB["CPM6-QDMA"]
     end
@@ -117,7 +138,7 @@ The Avery PCIe VIP drives link training/enumeration/TLP generation over the PIPE
 into CPM6's PCIe core; the Synopsys AMBA VIP stands in for the PS/PL AXI fabric (no real PS
 is present in this testbench) and connects to CPM6-QDMA's AXI-PL ports; ELBI, reset, and
 clock-generation agents provide the remaining sideband connections into CPM6 Secure IP. This
-CED ships a single test class, `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv` (see
+CED ships the DMA test `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv` and a register-access test (see
 [Available Tests](#available-tests)), built on the generic `test_base`/`test_init`/`test_enum`/
 `base_ep_test` framework chain (`sim/tb/test/`).
 
@@ -125,53 +146,15 @@ CED ships a single test class, `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv` (see
 
 | Block design cell | IP | Role |
 |---|---|---|
-| `cpm6_qdma_0` | CPM6 QDMA (`cpm6_qdma_v1_0`) | The QDMA engine itself -- queue contexts, writeback, MSI-X generation. `num_pfs=1`, `num_queues=256`, `num_vfs=8`, `msix_en=true`, `enable_dbg=true`, `traf_man_intf=true`. |
-| `ps_wizard_0` | Processing System Wizard (CIPS) | Hosts the CPM6 hard-IP configuration (`CPM6_CONFIG`) for Controller 1 (PCIe Gen6 DMA-Bridge endpoint) plus PMC/PS configuration. Controller 0 is left disabled in this CED. |
+| `cpm6_qdma_0` | CPM6 QDMA (`cpm6_qdma_v1_0`) | The QDMA engine itself -- queue contexts, descriptor fetch, writeback, MSI-X generation. |
+| `ps_wizard_0` | Processing System Wizard (CIPS) | Hosts the CPM6 hard-IP configuration (`CPM6_CONFIG`) for Controller 1 (PCIe Gen6 DMA-Bridge endpoint) plus PMC/PS configuration. |
 | `axi_noc2_0` | AXI NoC | Routes `DMA_APERTURE2` (`PCIE_AXI_NOC0` destination) -- descriptor (DSC) memory access, not a BRAM data path. `PSW_NOC_*` monitor traffic on this path is descriptor traffic, not H2C/C2H data movement. |
 | `smartconnect_0` | SmartConnect | AXI interconnect feeding the NoC-routed aperture path. |
 | `axi_bram_ctrl_0` / `_1` | AXI BRAM Controller (v4.1) | Single-port AXI-to-BRAM bridge behind `CPM_AXI_PL0`/`PL1` respectively -- the two real DMA data-path apertures. |
 | `axi_bram_ctrl_0_bram` / `_1_bram` | Embedded Memory Generator | Backing block-RAM storage for each `axi_bram_ctrl` instance. |
 | `proc_sys_reset_0` | Processor System Reset | Synchronizes PS/PL resets. |
-| `axis_ila_1` | Integrated Logic Analyzer | Hardware debug ILA (bitstream-only; not exercised in simulation). |
+| `axis_ila_1` | Integrated Logic Analyzer | Hardware debug ILA. |
 | `constant_1` | Constant | Tie-off logic. |
-
-## CPM6 Configuration
-
-CPM6 Controller 1 is configured as a PCIe Gen6 DMA Bridge endpoint; Controller 0 is unused. Values below reflect `ps_wizard_0`'s `CPM6_CONFIG` property in the generated block design.
-
-| Property | Value |
-|---|---|
-| `CPM6_CTRL1_MODE` | `DMA_BRIDGE` |
-| `CPM6_CTRL1_PROTOCOL` | `PCIE_6_1` |
-| `CPM6_CTRL1_LANE_RATE` | `64.0_GT/s` (default; `16.0`/`32.0` selectable via CED GUI) |
-| `CPM6_CTRL1_LINK_WIDTH` | `X2` (fixed for this CED) |
-| `CPM6_CTRL1_SRIOV_CAP_EN` | `1` |
-| `CPM6_CTRL1_VFG0_TOTAL_VFS` | `8` |
-| `CPM6_CTRL1_VFG0_FIRST_VF_OFFSET` | `4` |
-| PF0/VFG0 BAR config | BAR0 (`MSIX_BIR`) + BAR1-5, all `Megabytes` scale, `EN=1` |
-| MSI-X | `CPM6_CTRL1_PF0_MSIX_EN=1` (and `VFG0_MSIX_EN=1`), 8 vectors, table/PBA offsets `0x14000`/`0x15000` |
-| `CPM6_CTRL1_NUM_DMA_APERTURES` | `3` (see [DMA Subsystem](#dma-subsystem)) |
-| `CPM6_CTRL1_NUM_MMIO_APERTURES` | `1` (`CPM_AXI_PL3`, base `0x0200_0000`, limit `0x03FF_FFFF`) |
-| `CPM6_CTRL1_NUM_INBOUND_REGIONS` | `2` (PF_0 and VFG_0, both target `0x0200_0000`) |
-| `CPM6_CTRL1_IDE_CAP_EN` | `0` |
-| `CPM6_CTRL1_SELECTIVE_IDE_STREAM_EN` / `LINK_IDE_STREAM_EN` | `1` |
-| `CPM6_AXI_PL0_IF` / `PL1_IF` / `PL3_IF` | all `1` (enabled) |
-| `PS_USE_PCIE_AXI_NOC0` / `NOC1` | `1` |
-
-### `cpm6_qdma_0` (QDMA IP) Configuration
-
-Values below are read directly from `ctrl1/design_1_bd.tcl`'s `cpm6_qdma_0` cell property list (not inferred).
-
-| Property | Value |
-|---|---|
-| `CONFIG.cpm6_ctrl` | `1` (bound to CPM6 Controller 1) |
-| `CONFIG.num_pfs` | `1` |
-| `CONFIG.num_vfs` | `8` |
-| `CONFIG.num_queues` | `256` |
-| `CONFIG.msix_en` | `true` (8 vectors/function -- see [CPM6 Configuration](#cpm6-configuration)) |
-| `CONFIG.enable_dbg` | `true` |
-| `CONFIG.traf_man_intf` | `true` |
-| `CONFIG.dsc_ram_base_addr` | `0x201_0000_0000` -- matches `DMA_APERTURE2`'s BaseAddr (see [DMA Subsystem](#dma-subsystem)); this value is assigned via Vivado's Address Editor for the `CPM_PCIE_AXI_NOC0` -> descriptor (DSC) memory data path, not an independently-set parameter. |
 
 ## DMA Subsystem
 
@@ -179,7 +162,7 @@ Values below are read directly from `ctrl1/design_1_bd.tcl`'s `cpm6_qdma_0` cell
 
 ### DMA Apertures
 
-From `ps_wizard_0`'s `CPM6_CONFIG` (`CPM6_CTRL1_DMA_APERTUREn_BASEADDR`/`LIMITADDR`/`DEST`). Only 2 `axi_bram_ctrl` instances exist in the block design, aperture 2 is NOT a 3rd BRAM port:
+Each aperture is an independent address window routed to a PL-AXI or NoC destination. Only apertures 0 and 1 are BRAM-backed data paths; aperture 2 is descriptor-memory access:
 
 | Aperture | BaseAddr | LimitAddr | Destination |
 |---|---|---|---|
@@ -238,86 +221,34 @@ Two `axi_bram_ctrl` (v4.1, single-port) + embedded-memory-generator pairs back `
 
 ### NoC-Routed Descriptor Memory Access
 
-Aperture 2 (`PCIE_AXI_NOC0` destination) routes through `axi_noc2_0`/`smartconnect_0` to descriptor (DSC) memory access, not a 3rd BRAM data port (confirmed against the block design's actual cell list: only 2 `axi_bram_ctrl` instances exist).
+Aperture 2 (`PCIE_AXI_NOC0` destination) routes through `axi_noc2_0`/`smartconnect_0` to descriptor (DSC) memory access, not a 3rd BRAM data port.
 
-## Build Instructions
+The QDMA core's `dsc_ram_base_addr` (`0x201_0000_0000`) must match this aperture's `BaseAddr`. Vivado's Address Editor assigns it for the `CPM_PCIE_AXI_NOC0` -> descriptor-memory path rather than it being set independently, so changing one without the other breaks descriptor fetch.
+
+## Getting Started
 
 ### Prerequisites
 
 - Vivado 2026.1.1.
-- VCS / Verdi -- X-2025.06-SP2 (Verdi 2025.06-SP2-2 optional, waveforms).
+- VCS / Verdi -- X-2025.06-SP2 (Verdi 2025.06-SP2-2 optional, waveforms), or Siemens Questa
+  Advanced Simulator (Streaming configuration only -- see
+  [Simulating with Questa](#simulating-with-questa)).
 - UVM Library -- 1.1.
 - Avery PLI -- 2025.3_1.
 - Avery apci-xactor (PCIe VIP) -- 2025.3_1.
 - CPM6 Secure IP package (obtained separately: https://account.amd.com/en/member/cpm6-simulation.html).
 
-### Project Generation Steps
-
-1. In Vivado, click **Open Example Project**, then **Next** on the launch dialog.
-2. In **Select Project Template**, search for and select **"Versal CPM6 QDMA Design"**, then click **Next**.
-3. Choose the project name and location.
-4. Select the supported part (`xc2vp3602-vsvc3340-2MHP-e-S`) -- no board selection is offered.
-5. On the **CPM6 QDMA Configuration** page, choose:
-   - **Controller selection**: `Controller_1` (the only option offered).
-   - **Link Speed** (`CTRL_LANE_RATE`): `16.0`/`32.0`/`64.0_GT/s`.
-   - **Link width** (`CTRL_LINK_WIDTH`): `X2` (the only option offered -- this is the CED's target link width, not a limitation).
-6. Review the summary page and click **Finish**.
-
-This single step also generates the VCS simulation scripts and copies the `sim/` directory alongside the Vivado project -- no separate `launch_simulation` step is needed.
-
-### What Happens on Generation
-
-`run.tcl` (invoked by `init.tcl` via the CED GUI, or directly via `instantiate_example_design`) does the following for the single `Controller_1` configuration:
-
-1. Imports the CED's top-level `src/` plus `ctrl1/src/` into the `sources_1` fileset.
-2. Regenerates `defines.sv` (`qdma_link_pkg`) in the **project** directory (not the CED source dir, to avoid permission issues on a shared/read-only checkout) with the selected `LINK_WIDTH`/`LANE_RATE`.
-3. Sets the top-level module to `ctrl1_qdma_ep` and sources `ctrl1/design_1_bd.tcl` to build the block design, then regenerates the BD layout.
-4. Copies the shared `sim/` testbench tree alongside the generated project (skipped if `sim/` already exists there).
-5. Configures the `sim_1` fileset for VCS (`generate_scripts_only`, top module `ctrl1_qdma_ep`), using `$VIVADO_CLIBS` for `compxlib.vcs_compiled_library_dir` if set (falls back to Vivado's default compiled-library path with a warning if unset), then runs `launch_simulation -scripts_only`.
-
-### Expected Outputs
-
-- A Vivado project containing the generated `cpm6_qdma` block design, the imported `ctrl1_qdma_ep`/CED `src/` RTL, and the regenerated `defines.sv`.
-- A `sim/` directory in the generated project, staged for VCS/UVM simulation (no bitstream/hardware build target is exercised by this CED's intended flow).
-
-### Running Tests
-
-From `<generated_project>/sim` (see `ctrl1/sim/Makefile`):
-
-| Command | Effect |
-|---|---|
-| `make cos` | Compile + optimize + simulate |
-| `make cos DUMP=1 DEBUG=1 VERDI=1` | Same, with FSDB waveform dump (dump start delayed past CDO load -- see `DUMP_START_TIME`, default `362us`) |
-| `make s PARG_EXTRA="+NUM_PF_TEST=1 +NUM_VF_TEST=8 +NUM_Q_TEST=1 +PIDX=7 +DMA_BYTE_CNT=512 +DIRECTION=BOTH"` | Re-simulate with specific plusargs, no rebuild (values shown are the Makefile's own default) |
-| `make s SEED=<n>` | Re-simulate with an exact prior run's seed (reproduce randomized plusarg choices bit-for-bit) |
-| `make smoke` | Run the smoke test (`test_qdma_h2c_c2h_mm_Mfnc_MQ`) only |
-| `make distclean` | Wipe all compiled libs and start completely fresh |
-| `make h` | Show all Makefile options |
-
-### Available Tests
-
-This CED ships a single test class, `test_qdma_h2c_c2h_mm_Mfnc_MQ` -- multi-queue, H2C+C2H MM DMA across PF and/or VF functions. Configured entirely via plusargs (see `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv`'s header for the full list): `NUM_PF_TEST`/`NUM_VF_TEST`/`NUM_Q_TEST`/`PIDX`/`DMA_BYTE_CNT`/`IRQ_EN`/`DIRECTION`/`NUM_DMA_PORTS`, plus `SEED=<n>` (Makefile-level) to reproduce an exact prior run. Default (no-plusarg) randomization is capped -- `NUM_Q_TEST<=4`, `PIDX<=50`, `DMA_BYTE_CNT<=4096` (added 2026-09-03 after an unconstrained random draw, `NUM_Q_TEST=21`/`PIDX=51`/`DMA_BYTE_CNT=14208`, produced an excessively large/slow run) -- explicit plusargs bypass this cap up to the class-level constraint range.
-
-## Performance Considerations
-
-- **Link bandwidth**: default configuration is PCIe Gen6 X2 (`64.0_GT/s` x 2 lanes) -- the theoretical maximum raw link bandwidth for this CED's default settings; lower lane rates (`16.0`/`32.0_GT/s`) are selectable via the CED GUI; link width is fixed at `X2` for this CED.
-- **Aperture window size caps single-transfer addressability**: `CPM_AXI_PL0`/`PL1` apertures each decode only a 64 KB window (`0x0-0xFFFF`); transfers must stay within that decoded window, not any larger BAR/address space.
-- **MSI-X vector sharing under SR-IOV**: 8 MSI-X vectors are available per function; SR-IOV enables 8 VFs behind the 1 PF. INTERRUPT mode is not supported with VFs, so multi-VF runs rely on the always-active writeback CIDX update plus host-side POLL, not per-queue MSI-X, for completion detection.
-- No formal hardware performance/throughput measurement flow is included in this CED (simulation-only, PIPE validation) -- the above are structural bandwidth/addressability bounds inferred from the configuration, not measured results.
-
-## Validation Flow
-
-This CED provides a **simulation-only** validation flow; there is no hardware test bench, board bring-up procedure, or PCIe-host driver flow included.
-
-### Simulation Setup
+### Generating the Example
 
 1. Download and unzip the CPM6 Secure IP package (provided separately) from https://account.amd.com/en/member/cpm6-simulation.html
+   Use the package built for the Vivado version in [Prerequisites](#prerequisites) -- the directory layout differs between releases and the generated `cpm6_sip.f` expects the layout of its own release, so mixing versions fails at elaboration with `Error-[SFCOR] Source file cannot be opened` on the secure-IP sources.
 2. Set the following environment variables (tcsh or bash shell):
    - `AVERY_PLI` -- Avery PLI binary location
      ```
      tcsh: setenv AVERY_PLI <path to avery pli install>
      bash: export AVERY_PLI=<path to avery pli install>
      ```
+     Use the `avery_pli-<ver>` that ships alongside `apcievip-<ver>` in the same bundle as `AVERY_PCIE`/`AVERY_SIM`, not a standalone install of a different version. A mismatched PLI -- or a dead entry in `SALT_LICENSE_SERVER`/`MGLS_LICENSE_FILE` -- stops the Avery license client completing feature checkout, and the run then stalls silently: `tracker_*.log` files stay at 0 bytes, no avypcie banner is printed, and no error is issued.
    - `AVERY_PCIE` -- Avery PCIe source libraries
      ```
      tcsh: setenv AVERY_PCIE <path to avery apci xactor install>
@@ -341,35 +272,150 @@ This CED provides a **simulation-only** validation flow; there is no hardware te
    echo $CPM6_SECUREIP  # should show your extracted path
    echo $VIVADO_CLIBS   # should show your compiled simlib path
    ```
-3. In the Vivado Tcl console (this CED is bundled with Vivado, so no `repoPaths` setup is needed) -- substitute the desired `CTRL_LANE_RATE` option (see [Build Instructions](#build-instructions)):
+3. Via the GUI: File -> Project -> New (or IP Catalog -> Example Designs) and select "Versal CPM6 QDMA Design", then set the options on the **CPM6 QDMA Configuration** page -- see [Choosing a Configuration](#choosing-a-configuration).
+
+   Alternately, users can use command line options in the Vivado Tcl console -- substitute the desired `DMA_MODE`, `CTRL_LANE_RATE` and `CTRL_LINK_WIDTH`:
    ```
    create_project <project_name> <output_dir>/<project_name> -part xc2vp3602-vsvc3340-2MHP-e-S
    create_bd_design "cpm6_qdma" -mode batch
    instantiate_example_design -template xilinx.com:design:cpm6_qdma:1.0 \
-       -design cpm6_qdma -options { CTRL_CONFIG.VALUE Controller_1 CTRL_LANE_RATE.VALUE 64.0_GT/s }
+       -design cpm6_qdma -options { CTRL_CONFIG.VALUE Controller_1 DMA_MODE.VALUE Memory_Mapped \
+       CTRL_LANE_RATE.VALUE 64.0_GT/s CTRL_LINK_WIDTH.VALUE X2 }
    ```
-   Or, via the GUI: File -> Project -> New (or IP Catalog -> Example Designs) and select "Versal CPM6 QDMA Design".
 4. This single step also generates the VCS simulation scripts and copies the `sim/` directory alongside the Vivado project -- no separate `launch_simulation` step is needed.
 
 **Expected outcome:**
 The Vivado project is created, and `<project_name>/sim/` contains the `Makefile`, `test/`, `tb/`, and `verif/` directories ready to build.
 
-## Debug Hints
+### Simulating the Example
 
-- **Opt/elaboration fails with `Error-[SFCOR] Source file cannot be opened`** on `cpm6_001.svp`/`cpm6_002.svp`/`CPM6.v` -- **not expected on a first-time run that follows [Prerequisites](#prerequisites) exactly.** It occurs when the project is generated with a Vivado build *other than* the pinned one (e.g. a newer install picked up from `PATH`, or a different install used for a re-run of an existing project): that build's `cpm6_sip.f` is generated expecting the nested secure-IP layout (`$CPM6_SECUREIP/data/secureip/cpm6/...`, `$CPM6_SECUREIP/data/verilog/src/unisims/CPM6.v`), while the CPM6 Secure IP package obtained per Prerequisites has a flat layout. Re-generating the project with the pinned Vivado build is the real fix. If switching Vivado builds isn't practical, a symlink shim works around it -- run from `<generated_project>` (the parent of the `sim/` directory used in [Running Tests](#running-tests), not from inside it):
-  ```
-  mkdir -p sim/.cpm6_secureip_shim/data/secureip/cpm6 \
-           sim/.cpm6_secureip_shim/data/verilog/src/unisims
-  ln -s $CPM6_SECUREIP/cpm6_001.svp sim/.cpm6_secureip_shim/data/secureip/cpm6/
-  ln -s $CPM6_SECUREIP/cpm6_002.svp sim/.cpm6_secureip_shim/data/secureip/cpm6/
-  ln -s $CPM6_SECUREIP/CPM6.v sim/.cpm6_secureip_shim/data/verilog/src/unisims/
-  setenv CPM6_SECUREIP <generated_project>/sim/.cpm6_secureip_shim
-  ```
-  then `make distclean` (a prior compile attempt against the wrong layout leaves a broken stub in `clibs/cpm6_secip` that must be wiped) before `make cos` from `<generated_project>/sim`.
-- **`_check_vivado` reports "compile.sh not found"** even though it exists -- a stale `sim/simv.daidir` from a prior run can make the VIVADO_SIM auto-detect match its own embedded path mirror instead of the real Vivado sim dir.
-- **CDO load or PCIe enumeration appears extremely slow or stalled** -- check the `+PL0_CLK` value printed by `bind.ps_vip.sv` at sim start; it should read a few hundred MHz. A malformed Hz->MHz conversion can produce a value ~1000x too high, generating an extreme number of clock-edge events under the 1fs sim timescale.
-- **PCIe enumeration never produces any protocol-layer activity** (`tracker_*.log` files stay at 0 bytes, no avypcie version banner -- looks exactly like a hang, no error printed) -- the Avery license client may never have completed feature checkout. Verify `AVERY_PLI` is a version-matched PLI+VIP bundle (not a standalone install of a different version than `AVERY_PCIE`), and that `SALT_LICENSE_SERVER` carries no dead/unreachable entry.
-- **`UVM_FATAL` in `shim_api.sv`** on a completion status other than Successful Completion, after enumeration otherwise succeeds -- the framework may be walking VF Extended Capability space while SR-IOV VF Enable is still 0 (the DUT correctly returns UR for those accesses). Guard the VF capability traverse on the SR-IOV VF Enable bit.
-- **H2C/C2H DMA transfers stall partway with no further host-side byte-count progress** -- check that `H2C_DAT_DST_ADDR0/1` in `pkg.cpm6_qdma_params.sv` still match the DMA aperture `BASEADDR` the BD's Address Editor assigns to each `CPM_AXI_PLn` port. A stale constant here can numerically alias to an unrelated address region and silently target the wrong destination.
-- **SEED sensitivity** -- VCS's automatic seed (`+ntb_random_seed_automatic`, the default) picks a different pseudo-random stimulus profile every launch, which at higher VF counts can affect whether Avery's PCIe VIP clears bus enumeration within its fixed 500 us window. If a launch fails during PCIe/SR-IOV enumeration with no other change, try a different explicit `SEED=<n>` before assuming a real regression (the seed used is always printed in `vcs.sim.log`), or `SEED=automatic` to go back to VCS's own randomization.
-- **`svt_axi_system_configuration` "set_addr_range ... overlaps" `UVM_WARNING`** -- expected and benign, not a testbench bug. `tb_env.sv` deliberately gives each of 6 physically distinct AXI slave ports the full 64-bit address range, since each is a separate physical interface rather than a decoded sub-region of one shared address map. Do not narrow these ranges to "fix" the warning -- it would silently drop valid accesses on that port.
+1. `cd <project_name>/sim`
+2. `make cos` -- compile + optimize + simulate
+3. `make cos DUMP=1 DEBUG=1 VERDI=1` -- same, with FSDB waveform dump (the dump start is delayed past CDO load; see `DUMP_START_TIME`, default `362us`)
+4. `make s PARG_EXTRA="+NUM_Q_TEST=2 +DIRECTION=BOTH"` -- re-simulate with different plusargs, no rebuild. Plusargs **must** be passed inside `PARG_EXTRA="..."`; a bare `+ARG=VAL` on the `make` command line is silently dropped and the run falls back to the Makefile defaults.
+5. `make s SEED=<n>` -- reproduce an exact prior run bit-for-bit (the seed used is printed in `vcs.sim.log`)
+6. `make distclean` -- wipe all compiled libraries and start fresh
+7. `make h` -- show all Makefile options
+
+**Expected outcome:**
+Simulation completes with `UVM_ERROR : 0` and `UVM_FATAL : 0` in the report summary at the end of `vcs.sim.log`.
+
+### Simulating with Questa
+
+The Streaming (`DMA_MODE.VALUE Streaming`) configuration's `sim/Makefile` also supports Siemens
+Questa Advanced Simulator, selected with `SIM=questa` on every `make` invocation (default `SIM=vcs`
+if omitted).
+
+1. In step 3 above, set `target_simulator` to `Questa` instead of `VCS` before generating the
+   project (GUI: Project Settings, or Tcl: `set_property target_simulator Questa [current_project]`),
+   and point `compxlib.questa_compiled_library_dir` at your precompiled Questa simulation libraries
+   for the selected Vivado/Questa version (same idea as `VIVADO_CLIBS` for VCS, just the
+   Questa-specific property).
+2. Set up Questa instead of VCS: `QUESTA_HOME` (Questa install root) in place of `VCS_HOME`.
+   `AVERY_PLI`/`AVERY_PCIE`/`CPM6_SECUREIP` are the same variables either way. Also set
+   `QUESTA_COMPILED_LIBS` to the same directory used for `compxlib.questa_compiled_library_dir`
+   above:
+   ```
+   tcsh: setenv QUESTA_COMPILED_LIBS <path to Questa-compiled Xilinx simulation libraries>
+   bash: export QUESTA_COMPILED_LIBS=<path to Questa-compiled Xilinx simulation libraries>
+   ```
+3. `cd <project_name>/sim`
+4. `make cos SIM=questa` -- compile + optimize + simulate
+5. `make s SIM=questa PARG_EXTRA="+NUM_Q_TEST=2 +DIRECTION=BOTH"` -- re-simulate with different
+   plusargs, no rebuild (same `PARG_EXTRA="..."` rule as the VCS path)
+6. `make distclean SIM=questa` -- wipe all compiled libraries and start fresh
+7. `make h SIM=questa` -- show all Makefile options with Questa-specific defaults
+
+**Expected outcome:**
+Simulation completes with `UVM_ERROR : 0` and `UVM_FATAL : 0` in the report summary at the end of
+`questa.vsim.log`.
+
+#### Available Tests
+
+`test_qdma_h2c_c2h_mm_Mfnc_MQ` -- multi-queue, H2C+C2H MM DMA across PF and/or VF functions. It is configured entirely via plusargs (`NUM_PF_TEST`/`NUM_VF_TEST`/`NUM_Q_TEST`/`PIDX`/`DMA_BYTE_CNT`/`IRQ_EN`/`DIRECTION`/`NUM_DMA_PORTS`) -- see the header of `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv` for the full list. With no plusargs the test randomizes within a bounded range so a default run stays short; explicit plusargs override that range.
+
+`make smoke` runs this test with the default configuration.
+
+`test_qdma_mem_tlps` -- writes five data patterns to the QDMA global scratch register (PF0 BAR1 + 0x244) with PCIe memory-write TLPs, reads each back with a memory-read TLP and compares. No DMA is run. Run it with `make s TEST=test_qdma_mem_tlps`.
+
+### Running the Example in Hardware
+
+On hardware the QDMA IP core is driven by the QDMA Linux driver (`dma_ip_drivers`), which supplies the kernel modules and the `dma-ctl` user-space tool used to create queues, program descriptor rings, and run H2C/C2H transfers. Driver sources, build instructions, and usage documentation:
+
+https://xilinx.github.io/dma_ip_drivers/
+
+The programming model the driver implements is the same one this CED's UVM test exercises in simulation -- queue context setup, descriptor ring population, PIDX doorbell, then CIDX writeback or MSI-X for completion.
+
+For the Streaming design, C2H data comes from the C2H generator; see [Running the Streaming Design in Hardware](#running-the-streaming-design-in-hardware).
+
+## Streaming Design
+
+With `DMA_MODE` set to `Streaming`, the CED builds `ctrl1_st/`. The QDMA IP core runs its H2C and C2H stream interfaces:
+
+- **H2C**: stream data from the host is received by H2C sinks in the PL.
+- **C2H**: a C2H generator (`c2h_source_cfg.sv`, `c2h_source.sv`) produces packets on request. Software posts C2H descriptors on the queue, then programs the generator, which sends the packets and their completions.
+
+![Versal CPM6 QDMA streaming block diagram](cpm6_qdma_g6x2_st.png)
+
+The generator registers are in PF BAR2, offset 0 (BAR2 -> MMIO aperture 3 -> `CPM_AXI_PL3`). Port 0 uses the qdma_v5.1 example design's register offsets:
+
+| Offset | Register | Use |
+|---|---|---|
+| `0x00` | QID | Absolute queue ID of the next burst |
+| `0x04` | LEN | Packet length in bytes (non-zero multiple of 64) |
+| `0x08` | CONTROL | Write `0x2` (bit 1) to START a burst |
+| `0x20` | NUM_PKT | Packets per burst |
+| `0x100` | EXT_CONTROL | Read: bit 0 BUSY, bit 1 STOPPED; write bit 0 to STOP |
+| `0x1C0` | ID | Reads `0x43324843` |
+
+The full map, including ports 1-3, is in the header of `c2h_source_cfg.sv`.
+
+To simulate it, generate the project with `DMA_MODE.VALUE Streaming`; `<project_name>/sim/README.txt` describes the streaming presets (`CONFIG=st_pfch_both_pidx7`, `CONFIG=st_pfch_both_8k_1q`) and the expected `DRV_SEQ SUMMARY` result.
+
+### Running the Streaming Design in Hardware
+
+Load the QDMA driver, add a stream queue in both directions and start it, then program the generator through the PF's BAR2. The PF programs the generator for its own queues and for VF queues; QID is the absolute queue ID.
+
+```
+dma-ctl qdma01000 q add idx 0 mode st dir bi
+dma-ctl qdma01000 q start idx 0 dir h2c
+dma-ctl qdma01000 q start idx 0 dir c2h
+
+# H2C: 7 packets of 512 B to the H2C sink
+dma-to-device -d /dev/qdma01000-ST-0 -s 512 -c 7
+
+# C2H: 7 packets of 512 B from the generator
+dma-ctl qdma01000 reg write bar 2 0x00 <qid>
+dma-ctl qdma01000 reg write bar 2 0x04 512
+dma-ctl qdma01000 reg write bar 2 0x20 7
+dma-ctl qdma01000 reg write bar 2 0x08 0x2
+dma-from-device -d /dev/qdma01000-ST-0 -s 512 -c 7 -f c2h.bin
+```
+
+## Performance Considerations
+
+- **Link bandwidth**: default configuration is PCIe Gen6 X2 (`64.0_GT/s` x 2 lanes) -- the theoretical maximum raw link bandwidth for this CED's default settings; lower lane rates (`16.0`/`32.0_GT/s`) and link width `X8` are selectable via the CED GUI.
+- **Aperture window size caps single-transfer addressability**: `CPM_AXI_PL0`/`PL1` apertures each decode only a 64 KB window (`0x0-0xFFFF`); transfers must stay within that decoded window, not any larger BAR/address space.
+- **MSI-X vector sharing under SR-IOV**: 8 MSI-X vectors are available per function; SR-IOV enables 8 VFs behind the 1 PF. INTERRUPT mode is not supported with VFs, so multi-VF runs rely on the always-active writeback CIDX update plus host-side POLL, not per-queue MSI-X, for completion detection.
+- The bounds above are structural limits derived from the link and aperture configuration, not measured throughput.
+
+## Generated Logs
+
+Each simulation run writes the following files into its run directory under `<project_name>/sim`:
+
+| File | Produced by | Contents |
+|---|---|---|
+| `vcs.sim.log` | VCS | Full simulation transcript -- the UVM report summary, the seed used for the run, and the `[TEST_DONE]` line. Check the `UVM_ERROR`/`UVM_FATAL` counts here first. |
+| `cpm6_qdma_dbg.log` | UVM monitors | Per-event QDMA log -- descriptor fetch, queue arbitration, writeback, MSI-X, and the `DMA_SCOREBOARD` byte-count verdict. |
+| `tracker_phy_vip<n>.log` | Avery PCIe VIP | Physical layer -- LTSSM state transitions, link training, lane status. |
+| `tracker_phy_flit_vip<n>.log` | Avery PCIe VIP | Flit-mode physical layer (Gen6 operates in flit mode). |
+| `tracker_dll_vip<n>.log` | Avery PCIe VIP | Data link layer -- DLLP exchange, ACK/NAK, flow-control credits. |
+| `tracker_dll_flit_vip<n>.log` | Avery PCIe VIP | Flit-mode data link layer. |
+| `tracker_tl_vip<n>.log` | Avery PCIe VIP | Transaction layer -- every TLP sent and received. |
+| `tracker_cfg_vip<n>.log` | Avery PCIe VIP | Configuration-space accesses during enumeration, including SR-IOV VF setup. |
+| `tracker_trans_vip<n>.log` | Avery PCIe VIP | VIP transaction-level view, correlating each request with its completion. |
+| `waves.fsdb` | VCS (`make cos DUMP=1 DEBUG=1 VERDI=1`) | Waveform database for Verdi. The dump start is delayed past CDO load -- see `DUMP_START_TIME`. |
+
+The `<n>` in `tracker_*_vip<n>.log` is the VIP port index. When the link or enumeration misbehaves, the
+`tracker_*` files are the place to start: `tracker_phy_vip<n>.log` for link training,
+`tracker_cfg_vip<n>.log` for enumeration, and `tracker_tl_vip<n>.log` for the DMA TLPs themselves.

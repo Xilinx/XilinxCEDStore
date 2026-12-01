@@ -10,12 +10,6 @@
 // PCIe Device Control (MRRS/MPS) programming (TSK_PROGRAM_PCIE_DEVCTL), and
 // the two top-level H2C/C2H MM DMA test tasks (TSK_QDMA_MM_H2C_TEST,
 // TSK_QDMA_MM_C2H_TEST) that the test calls per PF and per queue.
-//
-// PF-only: test_qdma_h2c_c2h_mm_Mfnc_MQ.sv never sets fnc >= NUM_PFS, so
-// TSK_FIND_PF_VF_NUM's VF branch is never reached; its "Mfnc" covers
-// multiple PFs (looping pf_fnc 0..NUM_PF_TEST-1), not VFs. FIRST_VF_OFFSET/
-// NUM_VFS are initialized to this IP build's real VF_OFFSET/NUM_VF anyway,
-// so a future VF-aware test resolves fnc->pfn/vfn correctly from the start.
 
 import cpm6_qdma_params_pkg::*;
 
@@ -28,6 +22,14 @@ class qdma_base_test extends base_ep_test;
   endfunction
 
   byte host_mem[int];
+
+  // PL1-AXI port staging content (e.g. the C2H source BRAM), kept SEPARATE from
+  // host_mem: C2H_DAT_SRC_ADDR1 (pkg.cpm6_qdma_params.sv) is a genuine 64-bit
+  // PL1-port address, not a host address, and folding it into host_mem[int]'s
+  // 32-bit key space aliased with real low host addresses (descriptor rings,
+  // data buffers) already using those same low keys -- indexed here by the
+  // plain local offset (slot*DMA_BYTE_CNT + k), with no port-address component.
+  byte pl1_bram[int];
 
   amd_mem_tlp mem_tlp;
   pcie_device pdev_ep;
@@ -44,13 +46,16 @@ class qdma_base_test extends base_ep_test;
   // qdma_mem_callback checks this before logging per-TLP detail.
   int shared_log_fd = 0;
 
-  // MSI-X vector table + PBA are in BAR0 for both PF and VF.
-  integer    PF_MSIX_BAR_INDEX  = 0;
-  integer    VF_MSIX_BAR_INDEX  = 0;
-  bit [31:0] PF_MSIX_VEC_OFFSET = 32'h30000;
-  bit [31:0] PF_MSIX_PBA_OFFSET = 32'h34000;
-  bit [31:0] VF_MSIX_VEC_OFFSET = 32'h4000;
-  bit [31:0] VF_MSIX_PBA_OFFSET = 32'h4800;
+  // MSI-X table BAR/offset are read per-function from that function's own
+  // MSI-X capability (pdev_ep.msi_x / pdev_ep.vf[n+1].msi_x, populated during
+  // PCIe enumeration) in TSK_PROGRAM_MSIX_VEC_TABLE -- not assumed from a
+  // fixed constant, since the table location is IP-revision-dependent and a
+  // stale offset makes issue_reg_read's blocking wait hang with no timeout.
+  // Vectors allocated per function. PF and VF each get 8; at 4 B per host
+  // DWORD this makes the per-function host-target stride 0x20. Used both as
+  // the programming loop bound and as that stride, so the two can never
+  // drift apart.
+  int unsigned MSIX_VEC_PER_FNC = 8;
 
   bit [15:0] pidx = 5;
   bit [31:0] DMA_BYTE_CNT = 32'h1000;
@@ -80,9 +85,8 @@ class qdma_base_test extends base_ep_test;
   reg    [15:0] TOTAL_VFS[NUM_PFS-1:0]      = '{default: 16'h20};
 
   // 64-bit descriptor ring base upper word (dsc_base itself stays 32-bit --
-  // host_mem[int] is a 32-bit-indexed associative array in this CED). Default 0
-  // keeps every existing PF test bit-identical; the
-  // VF DMA tasks below program it into the SW context's dsc_base[63:32].
+  // host_mem[int] is a 32-bit-indexed associative array in this CED). Default 0;
+  // the VF DMA tasks below program it into the SW context's dsc_base[63:32].
   bit [31:0] dsc_base_hi = 32'h0;
 
   // Set use_vf_enum=1 (in a test's end_of_elaboration_phase) to activate
@@ -126,10 +130,8 @@ class qdma_base_test extends base_ep_test;
       QUEUE_PER_PF = 32;
     `uvm_info("qdma_base_test", $sformatf("QUEUE_PER_PF=%0d", QUEUE_PER_PF), UVM_MEDIUM)
 
-    // shared_log_fd was declared but never opened/registered in this CED
-    // (dma_req_processor.sv's own "log_fd not found in config_db" warning
-    // traces back to this) -- opening it here is a prerequisite for
-    // pswizard_monitor.sv, which uvm_fatals if "log_fd" isn't in config_db.
+    // Open the shared debug log and register its fd: pswizard_monitor.sv
+    // uvm_fatals if "log_fd" isn't in config_db.
     if (shared_log_fd == 0) begin
       shared_log_fd = $fopen("cpm6_qdma_dbg.log", "w");
       uvm_config_db#(int)::set(this, "*", "log_fd", shared_log_fd);
@@ -139,9 +141,7 @@ class qdma_base_test extends base_ep_test;
     // bind_pswizard (bound to cpm6_qdma, this CED's BD top module) registers
     // "vif_pswizard" in config_db. Monitors CPM_PCIE_AXI_NOC0,
     // CPM_PCIE_AXI_NOC1 AXI handshakes and the 128-bit DMA completion IRQ
-    // vector -- and, via its own run_phase blocking on
-    // "wait(vif.rst_n === 1'b1)", gives independent, ground-truth
-    // confirmation of whether ps_wizard_0_pl0_resetn actually deasserts.
+    // vector.
     begin
       virtual pswizard_if vif_psw;
       pswizard_cfg cfg_psw = pswizard_cfg::type_id::create("cfg_psw", this);
@@ -157,11 +157,9 @@ class qdma_base_test extends base_ep_test;
 
     // --- QDMA periphery monitor (s_axi_mem + s_axi_reg + m_axil_dbi + MSIX) ---
     // bind_qdma_periph (bound to cpm6_qdma, this CED's BD top module) registers
-    // "vif_qdma_periph" in config_db. No tm_dsc_sts bridging here (no
-    // bind.tm_dsc_sts.sv in
-    // this project; the monitor's own get for it is non-fatal, see
-    // bind.qdma_periph.sv's header note). Full tm_dsc_sts coverage for this
-    // project comes from the pre-existing qdma_boundary_probe.sv instead.
+    // "vif_qdma_periph" in config_db. tm_dsc_sts is not bound in this
+    // testbench (the monitor's own get for it is non-fatal); it is logged by
+    // qdma_boundary_probe instead.
     begin
       virtual qdma_periph_if vif_qper;
       qdma_periph_cfg cfg_qper = qdma_periph_cfg::type_id::create("cfg_qper", this);
@@ -183,6 +181,9 @@ class qdma_base_test extends base_ep_test;
   virtual function void connect_phase(uvm_phase phase);
     super.connect_phase(phase);
     dma_req_proc.dma_trfr_bus = dma_trfr_bus;
+    // Give the scoreboard a live handle to this test so it can access
+    // host_mem after MWR writes land during the C2H transfer
+    dma_req_proc.test_ref = this;
 
     // Connect DBI/NOC0/PL0-1 events -> per-channel status tracker
     if (chan_status_tracker != null) begin
@@ -240,7 +241,10 @@ class qdma_base_test extends base_ep_test;
                bit [7:0] vfn = 8'h0
                         );
       logic [63:0] addr;
-      logic [31:0] data_arr[];
+      // Matches amd_mem_tlp::build_wr's own 2-state bit[31:0] data[] formal --
+      // a 4-state/2-state array mismatch here is implicitly tolerated by VCS
+      // but rejected by Questa (vlog-7034).
+      bit [31:0] data_arr[];
     data_arr = {data};
 
     if(is_pf) begin
@@ -265,6 +269,7 @@ class qdma_base_test extends base_ep_test;
       mem_tlp = amd_mem_tlp::type_id::create("tlp");
       mem_tlp.build_wr(addr + reg_offset, .data(data_arr));
       env.shim.api.send_mem(mem_tlp);
+      if (dma_req_proc != null) dma_req_proc.notify_mmio_activity();
   endtask
 
   //reg_offset -> Input --> Provide offset from base address of the BAR.
@@ -304,6 +309,7 @@ class qdma_base_test extends base_ep_test;
       mem_tlp.build_rd(addr + reg_offset, 1, .blocking(DONE));
       env.shim.api.send_mem(mem_tlp);
       data = mem_tlp.data[0];
+      if (dma_req_proc != null) dma_req_proc.notify_mmio_activity();
     `uvm_info("reg_read", $sformatf("Read Data (data) : 0x%8h",data), UVM_MEDIUM)
   endtask
 
@@ -323,6 +329,55 @@ class qdma_base_test extends base_ep_test;
     `uvm_info("poll_ctxt_busy", $sformatf("CTXT_CMD cleared after %0d poll(s)", tries), UVM_LOW)
   endtask
 
+  // Indirect context command op/select encodings (IND_CTXT_CMD @ 0x844, PG302
+  // Table 7): bits [6:5] select the op (0=CLR, 1=WR, 2=RD, 3=INV), bits [4:1]
+  // select the context type. CLR already uses the SELC values below (see
+  // TSK_QDMA_MM_H2C_TEST/C2H_TEST); RD reuses the same selects to read back
+  // the HW context after a transfer instead of clearing it.
+  localparam bit [1:0] MDMA_CTXT_CMD_RD          = 2'h2;
+  localparam bit [3:0] MDMA_CTXT_SELC_DSC_HW_C2H = 4'h2;
+  localparam bit [3:0] MDMA_CTXT_SELC_DSC_HW_H2C = 4'h3;
+
+  // Non-fatal counterpart of poll_ctxt_busy: reports a stuck BUSY bit back via
+  // ok/polls instead of uvm_fatal, so the caller can report it as a scoped
+  // error for one qid rather than aborting the whole test.
+  task poll_ctxt_busy_nf(output bit ok, output int polls);
+    bit [31:0] rd;
+    polls = 0;
+    ok = 1'b1;
+    do begin
+      issue_reg_read(PF_DMA_BAR_INDEX, 16'h844, , , , rd);
+      polls++;
+      if (polls > 1000) begin
+        ok = 1'b0;
+        return;
+      end
+    end while (rd[0] === 1'b1);
+  endtask
+
+  // Issue an indirect-context command (qid, sel, op) via IND_CTXT_CMD and poll
+  // BUSY non-fatally.
+  task issue_ind_ctxt_op_nf(input bit [10:0] qid, input bit [3:0] sel,
+                             input bit [1:0] op, output bit ok, output int polls);
+    bit [31:0] wr_dat;
+    wr_dat[31:18] = 'h0;
+    wr_dat[17:7]  = qid;
+    wr_dat[6:5]   = op;
+    wr_dat[4:1]   = sel;
+    wr_dat[0]     = 'h0;
+    issue_reg_write(PF_DMA_BAR_INDEX, 16'h844, wr_dat);
+    poll_ctxt_busy_nf(ok, polls);
+  endtask
+
+  // Read back all 8 IND_CTXT_DATA registers (0x804-0x820) after an RD op.
+  task read_ind_ctxt_data(output bit [255:0] data);
+    bit [31:0] rd;
+    for (int i = 0; i < 8; i++) begin
+      issue_reg_read(PF_DMA_BAR_INDEX, 16'(16'h804 + i*4), , , , rd);
+      data[i*32 +: 32] = rd;
+    end
+  endtask
+
   /************************************************************
   Task : TSK_INIT_QDMA_MM_DATA_H2C
   Description : Stage the H2C descriptor ring (dsc_base) and the H2C source
@@ -336,11 +391,13 @@ class qdma_base_test extends base_ep_test;
     bit [63:0] HOST_DAT_BUF_ADDR;
     int        port_sel;
 
-    // H2C always writes to PL0 BRAM (independent of C2H, which always reads
-    // from PL1 -- see TSK_INIT_QDMA_MM_DATA_C2H). Direction determines the
-    // port, not qid or num_dma_ports.
+    // Round-robin H2C across num_dma_ports (see build_phase/+NUM_DMA_PORTS=
+    // and the class-level comment above dma_assign_ctr) -- each new qid gets
+    // the next port in sequence so traffic is spread evenly regardless of
+    // qid value. C2H always reads from PL1 independent of this (see
+    // TSK_INIT_QDMA_MM_DATA_C2H), which is a separate, intentional asymmetry.
     if (!qid_to_port.exists(int'(qid))) begin
-      qid_to_port[int'(qid)] = 0;
+      qid_to_port[int'(qid)] = dma_assign_ctr % num_dma_ports;
       dma_assign_ctr++;
     end
     port_sel = qid_to_port[int'(qid)];
@@ -495,10 +552,11 @@ class qdma_base_test extends base_ep_test;
     end
 
     // Zero the expected host landing zone; pre-load the PL1 BRAM staging
-    // address with the 0xA5^offset pattern the scoreboard expects.
+    // content (pl1_bram, NOT host_mem -- see its declaration) with the
+    // 0xA5^offset pattern the scoreboard expects.
     for (k = 0; k < DMA_BYTE_CNT; k = k + 1) begin
-      #(Tcq) host_mem[C2H_DAT_DST_ADDR + k]                     = 8'h00;
-      #(Tcq) host_mem[C2H_DAT_SRC_ADDR1 + 64'(get_dma_slot(qid, DMA_BYTE_CNT))*DMA_BYTE_CNT + k] = 8'hA5 ^ k[7:0];
+      #(Tcq) host_mem[C2H_DAT_DST_ADDR + k]                                          = 8'h00;
+      #(Tcq) pl1_bram[int'(64'(get_dma_slot(qid, DMA_BYTE_CNT))*DMA_BYTE_CNT + k)]    = 8'hA5 ^ k[7:0];
     end
 
     // Register expected: must match the C2H_DAT_DST_ADDR/C2H_DAT_SRC_ADDR1
@@ -607,17 +665,31 @@ class qdma_base_test extends base_ep_test;
       vfn = 'h0;
     end
     else begin
+      bit hit;
       pfn = '0;
       vfn = '0;
+      hit = 1'b0;
       for (int pf_i=0; pf_i<NUM_PFS; pf_i=pf_i+1) begin
+        // X in either bound makes the range compare below evaluate false, which
+        // returns vfn=0 -- indistinguishable from a legitimate VF0 decode. Fail
+        // here instead: a wrong-but-plausible function index sends config writes
+        // to the wrong VF and is near-impossible to spot downstream.
+        if ($isunknown(FIRST_VF_OFFSET[pf_i]) || $isunknown(NUM_VFS[pf_i]))
+          `uvm_fatal("TSK_FIND_PF_VF_NUM", $sformatf(
+            "SR-IOV geometry unresolved for pf_i=%0d (FIRST_VF_OFFSET=%0h NUM_VFS=%0h) decoding fnc=%0d. Every VF would decode to vfn=0 and alias onto VF0.",
+            pf_i, FIRST_VF_OFFSET[pf_i], NUM_VFS[pf_i], fnc))
         if (
             (fnc >= FIRST_VF_OFFSET[pf_i] + pf_i) &&
             (fnc < FIRST_VF_OFFSET[pf_i] + NUM_VFS[pf_i] + pf_i)
            ) begin
           pfn = pf_i[7:0];
           vfn = fnc - FIRST_VF_OFFSET[pf_i] - pf_i;
+          hit = 1'b1;
         end
       end
+      if (!hit)
+        `uvm_fatal("TSK_FIND_PF_VF_NUM", $sformatf(
+          "fnc=%0d falls in no PF VF range -- returning vfn=0 would alias it onto VF0.", fnc))
     end
     `uvm_info("TSK_FIND_PF_VF_NUM", $sformatf(" fnc %0d Translates to pfn%0d and vfn%0d", fnc, pfn, vfn), UVM_MEDIUM)
   end
@@ -628,8 +700,7 @@ class qdma_base_test extends base_ep_test;
   Description : Program the PCIe Device Control Register (PCI Express
                 Capability offset +0x08) via CfgWr TLP from the Root Complex.
                 Sets MRRS/MPS while preserving all other Device Control bits.
-                Default values (MRRS=3, MPS=3, both 1024B) match the CDO
-                programming at 0xfc000078. Override via +PCIE_MRRS/+PCIE_MPS.
+                Override via +PCIE_MRRS/+PCIE_MPS.
   *************************************************************/
   task TSK_PROGRAM_PCIE_DEVCTL;
     input [2:0] mrrs_val;
@@ -676,12 +747,14 @@ class qdma_base_test extends base_ep_test;
   begin
     TSK_FIND_PF_VF_NUM(fnc_i, pfn, vfn);
     if (fnc_i < NUM_PFS) begin
-      bar_idx   = PF_MSIX_BAR_INDEX;
-      msix_base = PF_MSIX_VEC_OFFSET;
+      bar_idx   = pdev_ep.msi_x.table_bar;
+      msix_base = pdev_ep.msi_x.table_offset;
       is_pf     = 1'b1;
     end else begin
-      bar_idx   = VF_MSIX_BAR_INDEX;
-      msix_base = VF_MSIX_VEC_OFFSET;
+      // pdev_ep.vf[0] is a null placeholder pushed before the enumeration loop
+      // in shim_layer.sv; VF index vfn (0-based) is stored at pdev_ep.vf[vfn+1].
+      bar_idx   = pdev_ep.vf[vfn+1].msi_x.table_bar;
+      msix_base = pdev_ep.vf[vfn+1].msi_x.table_offset;
       is_pf     = 1'b0;
     end
 
@@ -692,9 +765,14 @@ class qdma_base_test extends base_ep_test;
     // MSI-X host target address: placed in the 4KB gap between H2C data area
     // and H2C descriptor rings (H2C_DAT_SRC_ADDR + H2C_DAT_SIZE = 0xB1000),
     // within the PCIe address window declared by the Avery VIP RC.
+    // PER-FUNCTION base, keyed on the ABSOLUTE function number, so every
+    // function owns a disjoint host DWORD region -- a shared base makes
+    // concurrent interrupts from different functions collide on the same
+    // host address.
     begin
       bit [31:0] msix_host_base;
-      msix_host_base = 32'(H2C_DAT_SRC_ADDR + H2C_DAT_SIZE);
+      msix_host_base = 32'(H2C_DAT_SRC_ADDR + H2C_DAT_SIZE)
+                       + 32'(fnc_i) * 32'(MSIX_VEC_PER_FNC) * 32'd4;
       for (i=0; i<7; i=i+1) begin
         issue_reg_write(bar_idx, msix_base+16*i+0*4, msix_host_base + i*4, is_pf, pfn, vfn); // addr_lo
         issue_reg_write(bar_idx, msix_base+16*i+1*4, 32'h00000000,          is_pf, pfn, vfn); // addr_hi
@@ -705,9 +783,8 @@ class qdma_base_test extends base_ep_test;
 
     // Enable MSI-X in PCIe config space for this function by setting
     // msix_enable (bit 31 of DW0 in the MSI-X Capability Control register).
-    // CPM6's cpm6_msix_ctrl_logic checks user_function_is_enabled_reg; when 0,
-    // CPM6 asserts msix_error alongside msix_grant and irq_mgr drops the
-    // retry, so the host never receives the MSI-X message.
+    // CPM6 checks the function's MSI-X enable; when 0, CPM6 asserts msix_error
+    // alongside msix_grant, so the host never receives the MSI-X message.
     begin
       bit         cap_err;
       bit [31:0]  cap_dw0;
@@ -747,7 +824,7 @@ class qdma_base_test extends base_ep_test;
   /************************************************************
   Task : TSK_CHECK_MSIX_TLP
   Description : Wait for and verify the MSI-X Memory Write TLP generated by
-                CPM6 after irq_mgr asserts pcie_msix_req. Detection: dma_req_proc
+                CPM6 after the DMA raises its MSI-X request. Detection: dma_req_proc
                 (via qdma_mem_callback, boundary-level) increments
                 h2c_msix_cnt (vec==1) / c2h_msix_cnt (vec==2) when an MWr TLP
                 lands in the MSI-X window; this task snapshots the relevant
@@ -833,6 +910,7 @@ class qdma_base_test extends base_ep_test;
       TSK_GLBL_PGM;
     if (!fnc_map_pgm_done[fnc])
       TSK_FNC_MAP_PGM(fnc, q_base, QUEUE_PER_PF);
+    if (dma_req_proc != null) dma_req_proc.register_fnc_qrange(fnc, q_base, QUEUE_PER_PF);
 
     `uvm_info("H2C_MM", $sformatf("------DMA Engine ID Read--------, PF_DMA_BAR_INDEX:%d",PF_DMA_BAR_INDEX), UVM_LOW)
     issue_reg_read(PF_DMA_BAR_INDEX, 16'h00, , , ,READ_DATA);
@@ -913,8 +991,7 @@ class qdma_base_test extends base_ep_test;
 
   /************************************************************
   Task : TSK_QDMA_MM_C2H_TEST
-  Description : Mirror of TSK_QDMA_MM_H2C_TEST for the C2H direction; see that task's
-                header for the defer_doorbell/refill scope note.
+  Description : Mirror of TSK_QDMA_MM_H2C_TEST for the C2H direction.
   *************************************************************/
   task TSK_QDMA_MM_C2H_TEST(input bit [10:0] qid, input dsc_bypass, input irq_en,
                              input bit defer_doorbell = 1'b0);
@@ -938,6 +1015,7 @@ class qdma_base_test extends base_ep_test;
       TSK_GLBL_PGM;
     if (!fnc_map_pgm_done[fnc])
       TSK_FNC_MAP_PGM(fnc, q_base, QUEUE_PER_PF);
+    if (dma_req_proc != null) dma_req_proc.register_fnc_qrange(fnc, q_base, QUEUE_PER_PF);
 
     issue_reg_read(PF_DMA_BAR_INDEX, 16'h00, , , ,READ_DATA);
 
@@ -1081,6 +1159,7 @@ class qdma_base_test extends base_ep_test;
 
     if(!fnc_map_pgm_done[fnc])
       TSK_FNC_MAP_PGM(fnc,q_base,q_count);
+    if (dma_req_proc != null) dma_req_proc.register_fnc_qrange(fnc, q_base, q_count);
 
     hw_qid = qid + q_base;
     `uvm_info("TSK_QDMA_VF_H2C_MM_TEST", $sformatf(" q_base : %d, qid : %d, hw_qid : %d", q_base, qid, hw_qid), UVM_MEDIUM)
@@ -1173,9 +1252,6 @@ class qdma_base_test extends base_ep_test;
         is_pf = 0;
 
       wr_add = trq_sel_queue_addr + (qid* 16) + 4;
-      // Sequential (not fork/join): no concurrency was needed for a single
-      // blocking call -- see the matching fix in TSK_QDMA_VF_C2H_MM_TEST, which
-      // had a live is_pf race from this same fork-without-begin/end pattern.
       `uvm_info("TSK_QDMA_VF_H2C_MM_TEST", $sformatf(" Enabling PIDX 'd%0d for H2C", pidx), UVM_MEDIUM)
       // bit[16]=irq_en arms the interrupt on this PIDX update (same field as PF PIDX register)
       issue_reg_write(ptr_upt_dma_bar_idx, wr_add[31:0], {irq_en, pidx[15:0]}, is_pf, pfn, vfn);
@@ -1246,6 +1322,7 @@ class qdma_base_test extends base_ep_test;
 
     if(!fnc_map_pgm_done[fnc])
       TSK_FNC_MAP_PGM(fnc,q_base,q_count);
+    if (dma_req_proc != null) dma_req_proc.register_fnc_qrange(fnc, q_base, q_count);
 
     hw_qid = qid + q_base;
     `uvm_info("TSK_QDMA_VF_C2H_MM_TEST", $sformatf(" q_base : %d, qid : %d, hw_qid : %d", q_base, qid, hw_qid), UVM_MEDIUM)
@@ -1333,12 +1410,8 @@ class qdma_base_test extends base_ep_test;
     for (int iter=0; iter < NUM_ITER; iter=iter+1) begin
 
       `uvm_info("TSK_QDMA_VF_C2H_MM_TEST", $sformatf(" Start C2H Iteration %0d for fnc %0d", iter, fnc), UVM_MEDIUM)
-      // Sequential (not fork/join): fork with no begin/end grouping spawns each
-      // statement as an independent parallel thread, so issue_reg_write's read of
-      // is_pf raced against the is_pf=0 assignment above it with no ordering
-      // guarantee -- a VF doorbell could be issued with the stale is_pf=1 (PF
-      // addressing). No concurrency was needed here; these steps are sequential
-      // by data dependency (is_pf/wr_add must resolve before the write uses them).
+      // Sequential by data dependency: is_pf/wr_add must resolve before the
+      // write uses them.
       if(fnc > (NUM_PFS-1))
         is_pf = 0;
       wr_add = trq_sel_queue_addr + (qid* 16) + 8;
