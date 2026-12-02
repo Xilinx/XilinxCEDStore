@@ -993,11 +993,11 @@
         "name": "cpm6_cxl_ep_brg",
         "display": "Versal CPM6 CXL EP Bridge Design",
         "latest_revision": "1.0",
-        "commit_id": "128f920dc769233e751c352adc4f9d369c8b234a",
+        "commit_id": "32f555bae7d0654e82f96c5ce4eb7785c721dc32",
         "revisions": [
           {
             "revision": "1.0",
-            "commit_id": "128f920dc769233e751c352adc4f9d369c8b234a",
+            "commit_id": "32f555bae7d0654e82f96c5ce4eb7785c721dc32",
             "date": "22-09-2026:04:25:34",
             "history": "Added board Versal CPM6 CXL EP Bridge Design v1.0"
           }
