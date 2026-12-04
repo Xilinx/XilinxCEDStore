@@ -44,7 +44,7 @@ Steps to run CPM6 DMA+DDR (CTRL0) simulation
          setenv MODULEPATH <path to avery modulefiles>:${MODULEPATH}
          setenv MODULEPATH <path to synopsys modulefiles>:${MODULEPATH}
          module switch vcs/Y-2026.03-SP1
-         module load averyvip/2025.3_1
+         module load <avery vip module>
          (this sets AVERY_PLI, AVERY_PCIE, AVERY_SIM, VCS_HOME)
 
     Verify:
@@ -89,9 +89,7 @@ Steps to run CPM6 DMA+DDR (CTRL0) simulation
 AVAILABLE TESTS
 --------------------------------------------------------------------------------
 Real DMA-specific UVM tests are compiled in via sim/tb/test/dma/ (ported
-verbatim from uvma-pcie-sim-framework/cpm6/common/test/dma/, the same
-source used by the verified-passing regression at
-cpm6/ctrl1ep_g6x8_dma_1pf). This variant (dma_ddr_ctrl0, LPDDR5-backed)
+verbatim from the reference DMA test suite). This variant (dma_ddr_ctrl0, LPDDR5-backed)
 should use the "ddr" flavored tests:
 
   hello_world                       (generic framework smoke test, default)
