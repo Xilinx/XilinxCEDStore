@@ -101,9 +101,6 @@ package test_pkg;
   `include "examples/test_ide_tlps_spdm.sv"
 
   // DMA Tests
-  // Ported from uvma-pcie-sim-framework/cpm6/common/test/dma/ (same file
-  // set and order as the verified-passing RDI regression at
-  // cpm6/ctrl1ep_g6x8_dma_1pf) -- see sim/tb/test/dma/ for sources.
   `include "dma/rc_mem_callback.sv"
   `include "dma/test_dma_tasks.sv"
   `include "dma/test_dma_tasks_8pf.sv"

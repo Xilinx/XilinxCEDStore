@@ -1,19 +1,8 @@
-// Overlay for the "dma_ddr" (LPDDR5, Controller-1) variant.
-// Copied on top of sim/verif/dut_inst.sv by run.tcl when this variant is
-// selected. 
-//
-// CH0_LPDDR5_0_* pins are intentionally left unconnected below: the
-// verified-passing regression's dut_inst.sv does not tie them off or
-// connect a DDR5 BFM, and Vivado's -scripts_only simulation-model
-// generation for this configuration completes without them driven
-// (see dma_ddr_ctrl1/sim/README.txt "AVAILABLE TESTS" for what is/isn't
-// independently re-verified beyond BD/sim-script generation).
 `define XLNOC_DUT_INST tb_top.dma_ddr_top_i
 wire [7:0] ctrl1_gt_grx_n;
 wire [7:0] ctrl1_gt_grx_p;
 wire [7:0] ctrl1_gt_gtx_n;
 wire [7:0] ctrl1_gt_gtx_p;
-// LPDDR5 CH0 -- tied off pending confirmation (see header note above)
 wire [6:0]  ch0_lpddr5_0_ca;
 wire        ch0_lpddr5_0_ck_c;
 wire        ch0_lpddr5_0_ck_t;

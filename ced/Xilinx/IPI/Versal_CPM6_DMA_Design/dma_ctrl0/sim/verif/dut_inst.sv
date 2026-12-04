@@ -1,4 +1,3 @@
-// Overlay for the "dma" (non-DDR, Controller-0) variant.
 `define XLNOC_DUT_INST tb_top.dma_top_i
 wire [7:0] ctrl0_gt_grx_n;
 wire [7:0] ctrl0_gt_grx_p;

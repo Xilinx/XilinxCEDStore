@@ -74,40 +74,6 @@ assign pcie_msix_func_num     = 3'h0;
 assign pcie_msix_vfunc_active = 1'b0;
 assign pcie_msix_vfunc_num    = 8'h00;
 
-// AXI-Lite slave instantiation - NOT USED (debug interface disabled)
-// axil_slave u_axil_slave (
-//     .clk               (clk),
-//     .reset_n           (reset_n),
-//     .s_axil_awaddr     (m_pl_axil_awaddr),
-//     .s_axil_awprot     (m_pl_axil_awprot),
-//     .s_axil_awvalid    (m_pl_axil_awvalid),
-//     .s_axil_awready    (m_pl_axil_awready),
-//     .s_axil_wdata      (m_pl_axil_wdata),
-//     .s_axil_wstrb      (m_pl_axil_wstrb),
-//     .s_axil_wvalid     (m_pl_axil_wvalid),
-//     .s_axil_wready     (m_pl_axil_wready),
-//     .s_axil_bresp      (m_pl_axil_bresp),
-//     .s_axil_bvalid     (m_pl_axil_bvalid),
-//     .s_axil_bready     (m_pl_axil_bready),
-//     .s_axil_araddr     (m_pl_axil_araddr),
-//     .s_axil_arprot     (m_pl_axil_arprot),
-//     .s_axil_arvalid    (m_pl_axil_arvalid),
-//     .s_axil_arready    (m_pl_axil_arready),
-//     .s_axil_rdata      (m_pl_axil_rdata),
-//     .s_axil_rresp      (m_pl_axil_rresp),
-//     .s_axil_rvalid     (m_pl_axil_rvalid),
-//     .s_axil_rready     (m_pl_axil_rready),
-//     .s_axil_awuser     (m_pl_axil_awuser),
-//     .s_axil_aruser     (m_pl_axil_aruser),
-//     .dma_irq           (dma_irq),
-//     .h2c_chn_num      (h2c_chn_num),
-//     .c2h_chn_num      (c2h_chn_num),
-//     .irq_status        (irq_status),
-//     .msix_dbg_snapshot (msix_dbg_snapshot),
-//     .msix_dbg_events   (msix_dbg_events),
-//     .dma_irq_eligible0 (dma_irq_eligible0)
-// );
-
 // One-shot latch: set when MSI-X grant fires (not on error — interrupt not delivered).
 // Auto-clears when dma_irq bit drops (host has cleared the interrupt).
 always_ff @(posedge clk) begin

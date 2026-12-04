@@ -16,9 +16,7 @@
 ## ----------------------------------------------------------------------------
 ## TEST -- change to run a different test
 ## ----------------------------------------------------------------------------
-## Real DMA tests (ported from uvma-pcie-sim-framework/cpm6/common/test/hdma/,
-## same source as the verified-passing cpm6/ctrl1ep_g6x8_hdma_1pf regression)
-## are compiled in via sim/tb/test/dma/. This variant (dma, non-DDR/PL-AXI)
+## DMA tests are compiled from sim/tb/test/dma/. This variant (dma, non-DDR/PL-AXI)
 ## should use the "plaxi" flavored tests -- see sim/testlist_full.txt:
 ##   hello_world                       (default -- generic framework smoke test)
 ##   test_s_dma_plaxi_ctrlr0
@@ -84,7 +82,6 @@ endif
 ## ----------------------------------------------------------------------------
 CDEF := +define+CPM6_VIVADO         \
         +define+PCIE_LINK_PIPE       \
-        +define+CPM6_DECRYPTED_SIP   \
         +define+APCI_MAX_DATA_WIDTH=8 \
         +define+VCS_SIM
 
@@ -104,7 +101,7 @@ endif
 
 ## ----------------------------------------------------------------------------
 ## Seed plusarg -- SEED unset means automatic (matches
-## uvma-pcie-sim-framework/sim_common/Makefile.testcase_vars convention)
+## the reference testbench convention)
 ## ----------------------------------------------------------------------------
 ifeq ($(SEED),)
   SEED_ARG := +ntb_random_seed_automatic
@@ -129,14 +126,7 @@ h help:
 	@echo "======================================================="
 	@echo ""
 	@echo " Prerequisites:"
-	@echo "   1. Load VCS module       : module switch vcs/Y-2026.03-SP1"
-	@echo "   2. Load Avery module     : module load averyvip/2025.3_1"
-	@echo "                              (sets AVERY_PLI, AVERY_PCIE, AVERY_SIM)"
-	@echo "   3. Set CPM6 Secure IP   : setenv CPM6_SECUREIP <path>"
-	@echo "                              (download separately, see README)"
-	@echo "   4. Create project from CED in Vivado"
-	@echo "   5. Set Compiled Libraries Dir in Vivado (2026.1 clibs)"
-	@echo "   6. Run launch_simulation -scripts_only in Vivado"
+	@echo "   Refer to README.md"
 	@echo ""
 	@echo " Targets:"
 	@echo "   make cos      - Compile + Optimize + Simulate"
@@ -409,22 +399,19 @@ distclean: fullclean
 ## ---------------------------------------------------------------------------
 _check_env:
 	@if [ -z "$(AVERY_PLI)" ]; then \
-	    echo ""; echo "ERROR: AVERY_PLI not set. Load Avery module (averyvip/2025.3_1)."; echo ""; exit 1; \
+	    echo ""; echo "ERROR: AVERY_PLI environment variable is not defined."; echo ""; exit 1; \
 	elif [ -z "$(findstring 2025.3_1,$(AVERY_PLI))" ]; then \
 	    echo ""; echo "ERROR: AVERY_PLI must be set to <path>/avery_pli-2025.3_1 (found: $(AVERY_PLI))."; \
-	    echo "       Load the correct Avery module: module load averyvip/2025.3_1"; echo ""; exit 1; fi
+	    echo "       Set AVERY_PLI to a compatible Avery PLI install."; echo ""; exit 1; fi
 	@if [ -z "$(AVERY_PCIE)" ]; then \
-	    echo ""; echo "ERROR: AVERY_PCIE not set. Load Avery module (averyvip/2025.3_1)."; echo ""; exit 1; fi
+	    echo ""; echo "ERROR: AVERY_PCIE environment variable is not defined."; echo ""; exit 1; fi
 	@if [ -z "$(AVERY_SIM)" ]; then \
-	    echo ""; echo "ERROR: AVERY_SIM not set. Load Avery module (averyvip/2025.3_1)."; echo ""; exit 1; fi
+	    echo ""; echo "ERROR: AVERY_SIM environment variable is not defined."; echo ""; exit 1; fi
 	@if [ -z "$(VCS_HOME)" ]; then \
-	    echo ""; echo "ERROR: VCS_HOME not set. Load VCS module."; echo ""; exit 1; \
+	    echo ""; echo "ERROR: VCS_HOME environment variable is not defined."; echo ""; exit 1; \
 	elif [ ! -d "$(VCS_HOME)/etc/uvm-1.1" ]; then \
 	    echo ""; echo "ERROR: $(VCS_HOME)/etc/uvm-1.1 does not exist -- VCS_HOME points to an"; \
-	    echo "       incomplete/incompatible VCS install. Load VCS module (vcs/Y-2026.03-SP1)."; echo ""; exit 1; fi
-	@if [ -z "$(CPM6_SECUREIP)" ]; then \
-	    echo ""; echo "ERROR: CPM6_SECUREIP not set."; \
-	    echo "       Download CPM6 Secure IP and set: setenv CPM6_SECUREIP <path>"; echo ""; exit 1; fi
+	    echo "       incomplete/incompatible VCS install. Set VCS_HOME to a compatible VCS install."; echo ""; exit 1; fi
 	@if [ -z "$(VIVADO_SIM)" ]; then \
 	    echo ""; echo "ERROR: Vivado project not found in ../"; \
 	    echo "       Create project from CED in Vivado first."; echo ""; exit 1; fi

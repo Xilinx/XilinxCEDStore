@@ -56,7 +56,6 @@ tb/generic_pipe621_if.sv
 // Bind modules
 // ============================================================
 tb/bind.pipe_translate.sv
-tb/bind.fast_sim.sv
 
 // ============================================================
 // Top level testbench

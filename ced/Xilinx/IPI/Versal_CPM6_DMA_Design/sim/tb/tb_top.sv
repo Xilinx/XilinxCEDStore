@@ -13,7 +13,7 @@
 // the framework regardless of flow (e.g. shim_vsequencer.sv unconditionally
 // declares a `virtual cdo_loader_sim_if` handle) -- only its functional
 // *use* is CPM6_RTL-specific (gated in test_base.sv/shim_vsequencer.sv),
-// per uvma-pcie-sim-framework/cpm6/common/tb/tb_top.sv, which includes it
+// per the reference testbench top, which includes it
 // unconditionally outside its `ifdef CPM6_RTL/`elsif CPM6_VIVADO block.
 `include "cdo_loader_sim_if.sv"
 
@@ -46,7 +46,7 @@ module tb_top;
   // - These control the physical link connections; ergo you can enable 
   //   a link for training if non-zero, connect a subset of lanes of a 
   //   link, or disable a link entirely if zero
-  // - Cannot move these to module definition as it breaks SNPS VIP and 
+  // - Cannot move these to module definition as it breaks VIP and 
   //   VCS sim for some reason
   // - Examples 
   //   - Questa: vopt ... -G tb_top/LINK0_WIDTH=4
