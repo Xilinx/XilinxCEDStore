@@ -1,8 +1,5 @@
-/* - Taken from running the example back-to-back TB from $AVERY_PCIE and
-     seeing what was necessary for compilation, then copying and pasting
-     what seemed necessary into this file
-   - Run the tools_setup script to get paths, env. vars, etc. set up
-*/
+/* Compile-file list for the Avery PCIe VIP (VCS). Set the $AVERY_PCIE and $AVERY_SIM
+   environment variables before use. */
 //-CFLAGS -DVCS
 
 +define+AVERY_UVM
