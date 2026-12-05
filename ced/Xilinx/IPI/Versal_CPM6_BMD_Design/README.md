@@ -7,7 +7,7 @@
 | **Example Type** | IP Example Design |
 | **Target Audience** | Verification/FPGA engineers validating the CPM6 PCIe hard IP |
 | **Devices Supported** | Versal devices with CPM6 hard IP (supported part `xc2vp3602`) |
-| **Tools Required** | Vivado 2026.1, VCS/Verdi version X-2025.06 with UVM 1.1, Avery PLI/apci-xactor version 2025.3_1 |
+| **Tools Required** | Vivado 2026.2, VCS/Verdi version X-2026.03 with UVM 1.1, Avery PLI/apci-xactor version 2025.3_1 |
 | **Simulators Validated** | VCS (waveform viewing via Verdi or DVE) |
 | **Boards Validated** | N/A |
 | **Pre-Built Images** | Not available |
@@ -87,8 +87,7 @@ A UVM testbench (Avery PCIe VIP as Root Complex, one instance per active control
 ## Getting Started
 
 ### Generating the Example
-1. Download and unzip the CPM6 Secure IP package (provided separately) from https://account.amd.com/en/member/cpm6-simulation.html
-2. Set the following environment variables (tcsh or bash shell):
+1. Set the following environment variables (tcsh or bash shell):
    - `AVERY_PLI` -- Avery PLI binary location
      ```
      tcsh: setenv AVERY_PLI <path to avery pli install>
@@ -99,10 +98,15 @@ A UVM testbench (Avery PCIe VIP as Root Complex, one instance per active control
      tcsh: setenv AVERY_PCIE <path to avery apci xactor install>
      bash: export AVERY_PCIE=<path to avery apci xactor install>
      ```
-   - `CPM6_SECUREIP` -- directory where the CPM6 Secure IP package was extracted
+   - `AVERY_SIM` -- path from your Avery installation (see the Avery documentation)
      ```
-     tcsh: setenv CPM6_SECUREIP <path to extracted cpm6 secureip>
-     bash: export CPM6_SECUREIP=<path to extracted cpm6 secureip>
+     tcsh: setenv AVERY_SIM <path>
+     bash: export AVERY_SIM=<path>
+     ```
+   - `VCS_HOME` -- Synopsys VCS install location
+     ```
+     tcsh: setenv VCS_HOME <path to vcs install>
+     bash: export VCS_HOME=<path to vcs install>
      ```
    - `VIVADO_CLIBS` -- directory containing your precompiled VCS simulation libraries for the selected Vivado/VCS version
      ```
@@ -111,13 +115,13 @@ A UVM testbench (Avery PCIe VIP as Root Complex, one instance per active control
      ```
    Verify:
    ```
-   echo $VCS_HOME       # should show X-2025.06 path
-   echo $AVERY_PLI      # should show avery_pli-2025.3_1 path
-   echo $AVERY_PCIE     # should show apcievip-2025.3_1 path
-   echo $CPM6_SECUREIP  # should show your extracted path
+   echo $VCS_HOME       # should show your VCS install path
+   echo $AVERY_PLI      # should show your Avery PLI path
+   echo $AVERY_PCIE     # should show your Avery PCIe library path
+   echo $AVERY_SIM      # should show your AVERY_SIM path
    echo $VIVADO_CLIBS   # should show your compiled simlib path
    ```
-3. Via the GUI: File → Project → New (or IP Catalog → Example Designs) and select "Versal CPM6 BMD Design".
+2. Via the GUI: File → Project → New (or IP Catalog → Example Designs) and select "Versal CPM6 BMD Design".
 
    Alternately, users can use command line options in the Vivado Tcl console -- substitute `CTRL_CONFIG.VALUE` from the table above for your chosen configuration:
    ```
@@ -126,7 +130,7 @@ A UVM testbench (Avery PCIe VIP as Root Complex, one instance per active control
    instantiate_example_design -template xilinx.com:design:cpm6_bmd:1.0 \
        -design cpm6_bmd -options { CTRL_CONFIG.VALUE Controller_0 }
    ```
-4. This single step also generates the VCS simulation scripts and copies the `sim/` directory alongside the Vivado project -- no separate `launch_simulation` step is needed.
+3. This single step also generates the VCS simulation scripts and copies the `sim/` directory alongside the Vivado project -- no separate `launch_simulation` step is needed.
 
 **Expected outcome:**
 The Vivado project is created, and `<project_name>/sim/` contains the `Makefile`, `test/`, `tb/`, and `verif/` directories ready to build.

@@ -1,5 +1,5 @@
 // This module is translating between the Vivado generated CPM6 instance 
-// to the UVM interface used in the uvma-pcie-sim-framework for the perstn
+// to the UVM interface used in the testbench for the perstn
 // signals for both controllers. This is specifically designed to be bound 
 // at the CPM6 uni-sim instance level e.g.
 //   bind CPM6 bind_perstn bind_perstn();

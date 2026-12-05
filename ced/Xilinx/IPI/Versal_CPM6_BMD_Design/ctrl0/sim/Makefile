@@ -8,7 +8,7 @@
 ##   make clean                                     -- clean sim outputs
 ##   make aclean                                    -- clean everything (keep clibs)
 ##   make fullclean                                 -- factory reset
-##   make distclean                                 -- wipe all compiled libs (uvm, avery, uvma_agents, cpm6_secip, Vivado vcs_lib), full rebuild
+##   make distclean                                 -- wipe all compiled libs (uvm, avery, uvma_agents, Vivado vcs_lib), full rebuild
 ## =============================================================================
 
 ## ----------------------------------------------------------------------------
@@ -93,7 +93,6 @@ endif
 ## ----------------------------------------------------------------------------
 CDEF := +define+CPM6_VIVADO         \
         +define+PCIE_LINK_PIPE       \
-        +define+CPM6_DECRYPTED_SIP   \
         +define+APCI_MAX_DATA_WIDTH=8 \
         +define+VCS_SIM
 
@@ -130,14 +129,7 @@ h help:
 	@echo "======================================================="
 	@echo ""
 	@echo " Prerequisites:"
-	@echo "   1. Load VCS module       : module switch vcs/X-2025.06"
-	@echo "   2. Load Avery module     : module load averyvip/2025.3_1"
-	@echo "                              (sets AVERY_PLI, AVERY_PCIE, AVERY_SIM)"
-	@echo "   3. Set CPM6 Secure IP   : setenv CPM6_SECUREIP <path>"
-	@echo "                              (download separately, see README)"
-	@echo "   4. Create project from CED in Vivado"
-	@echo "   5. Set Compiled Libraries Dir in Vivado (2026.1 clibs)"
-	@echo "   6. Run launch_simulation -scripts_only in Vivado"
+	@echo "   Refer to README.md"
 	@echo ""
 	@echo " Targets:"
 	@echo "   make cos      - Compile + Optimize + Simulate"
@@ -217,17 +209,6 @@ c compile: _check_env _check_vivado
 	fi
 	@echo "    Generating VCS library setup ..."
 	@$(MAKE) --no-print-directory _gen_sim_setup
-	@if [ ! -d $(CLIBS)/cpm6_secip ]; then \
-	    mkdir -p $(CLIBS)/cpm6_secip; \
-	    SYNOPSYS_SIM_SETUP=$(SIM_SETUP) \
-	    vlogan -full64 -sverilog -work cpm6_secip \
-	           -timescale=1ns/1ps -kdb \
-	           -l $(CLIBS)/vlogan.cpm6_secip.log \
-	           -F cpm6_sip.f; \
-	    echo "    cpm6_secip compiled"; \
-	else \
-	    echo "    cpm6_secip already compiled -- skipping"; \
-	fi
 	@echo ""
 	@echo "=== COMPILE STEP 3/3: Top-level Testbench ==="
 	$(eval PROJ_PKGS := \
@@ -253,7 +234,6 @@ _gen_sim_setup:
 	@echo "uvm         : $(CLIBS)/uvm"                     >> sim_setup.setup
 	@echo "avery       : $(CLIBS)/avery"       >> sim_setup.setup
 	@echo "uvma_agents : $(CLIBS)/uvma_agents" >> sim_setup.setup
-	@echo "cpm6_secip  : $(CLIBS)/cpm6_secip"  >> sim_setup.setup
 	@for lib in $(VIVADO_SIM)/vcs_lib/*/; do \
 	    libname=$$(basename $$lib); \
 	    echo "$$libname : $$(realpath $$lib)"              >> sim_setup.setup; \
@@ -354,7 +334,7 @@ fullclean:
 distclean: fullclean
 	@echo "======================================================="
 	@echo " DIST CLEAN -- removes ALL generated/compiled libraries"
-	@echo " (uvm, avery, uvma_agents, cpm6_secip, Vivado vcs_lib)"
+	@echo " (uvm, avery, uvma_agents, Vivado vcs_lib)"
 	@echo " Next 'make cos' will recompile everything from scratch"
 	@echo "======================================================="
 	@rm -rf clibs work.lib++
@@ -370,16 +350,13 @@ distclean: fullclean
 ## ---------------------------------------------------------------------------
 _check_env:
 	@if [ -z "$(AVERY_PLI)" ]; then \
-	    echo ""; echo "ERROR: AVERY_PLI not set. Load Avery module (averyvip/2025.3_1)."; echo ""; exit 1; fi
+	    echo ""; echo "ERROR: AVERY_PLI environment variable is not defined. Set AVERY_PLI to a compatible Avery PLI install."; echo ""; exit 1; fi
 	@if [ -z "$(AVERY_PCIE)" ]; then \
-	    echo ""; echo "ERROR: AVERY_PCIE not set. Load Avery module (averyvip/2025.3_1)."; echo ""; exit 1; fi
+	    echo ""; echo "ERROR: AVERY_PCIE environment variable is not defined."; echo ""; exit 1; fi
 	@if [ -z "$(AVERY_SIM)" ]; then \
-	    echo ""; echo "ERROR: AVERY_SIM not set. Load Avery module (averyvip/2025.3_1)."; echo ""; exit 1; fi
+	    echo ""; echo "ERROR: AVERY_SIM environment variable is not defined."; echo ""; exit 1; fi
 	@if [ -z "$(VCS_HOME)" ]; then \
-	    echo ""; echo "ERROR: VCS_HOME not set. Load VCS module."; echo ""; exit 1; fi
-	@if [ -z "$(CPM6_SECUREIP)" ]; then \
-	    echo ""; echo "ERROR: CPM6_SECUREIP not set."; \
-	    echo "       Download CPM6 Secure IP and set: setenv CPM6_SECUREIP <path>"; echo ""; exit 1; fi
+	    echo ""; echo "ERROR: VCS_HOME environment variable is not defined. Set VCS_HOME to a compatible VCS install."; echo ""; exit 1; fi
 	@if [ -z "$(VIVADO_SIM)" ]; then \
 	    echo ""; echo "ERROR: Vivado project not found in ../"; \
 	    echo "       Create project from CED in Vivado first."; echo ""; exit 1; fi
