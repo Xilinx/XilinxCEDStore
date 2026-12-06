@@ -125,6 +125,90 @@ proc ecam::read_hdm_total_size {target} {
   return [list $total $hdm_count]
 }
 
+# Polls (once per second) until every populated HDM range of the CXL Device
+# DVSEC on target reports Memory_Active=1 -- or, on DVSEC Revision >= 3,
+# Memory_Active_Degraded=1, which also means the range is initialized and
+# usable (at reduced capacity/performance). Only a device with
+# Mem_HwInit_Mode=1 initializes its memory on its own and advertises a
+# Memory_Active_Timeout; with Mem_HwInit_Mode=0 host software initializes
+# the memory, so there is nothing to wait for. The wait is bounded by the
+# largest Range 1/2 Memory_Active_Timeout (the spec measures it from reset
+# deassertion, so waiting the full amount from here is conservative); a
+# reserved timeout encoding waits the 256 s maximum. Errors if a range is
+# still not active when the time is up. Run it before generating traffic:
+# accesses to HDM that is not yet active are not serviced and can hang.
+proc ecam::wait_memory_active {target} {
+  set found [find_dvsec_by_id $target 0x0000]
+  if {[llength $found] == 0} {
+    error "PCIe DVSEC for CXL Devices (Vendor 0x1E98, ID 0x0000) not found on $target -- cannot check Memory_Active"
+  }
+  set db [lindex $found 0]
+
+  set dw1        [cfg_read $target [expr {$db + 0x04}]]
+  set revision   [expr {($dw1 >> 16) & 0xF}]
+  set cap_dw     [cfg_read $target [expr {$db + 0x08}]]
+  set mem_hwinit [expr {($cap_dw >> 19) & 0x1}]
+  set hdm_count  [expr {($cap_dw >> 20) & 0x3}]
+  if {!$mem_hwinit} {
+    puts "Mem_HwInit_Mode=0 -- memory is initialized by host software, no Memory_Active wait needed"
+    return
+  }
+  if {$hdm_count != 1 && $hdm_count != 2} { return }
+
+  # Size Low registers: Range 1 at +0x1C, Range 2 at +0x2C.
+  set ranges {}
+  set timeout_s 0
+  for {set r 1} {$r <= $hdm_count} {incr r} {
+    set off [expr {$db + 0x1C + ($r - 1) * 0x10}]
+    set enc [expr {([cfg_read $target $off] >> 13) & 0x7}]
+    set secs [mem_active_timeout_secs $enc]
+    if {$secs < 0} {
+      puts [format "  WARNING: Range %d Memory_Active_Timeout has reserved encoding %d -- waiting the 256 s maximum" $r $enc]
+      set secs 256
+    }
+    if {$secs > $timeout_s} { set timeout_s $secs }
+    lappend ranges [list $r $off]
+  }
+
+  puts [format "Waiting for Memory_Active%s on %d HDM range(s) (up to %d s, polling every 1 s)..." \
+    [expr {$revision >= 3 ? " (or Memory_Active_Degraded)" : ""}] $hdm_count $timeout_s]
+  set t0 [clock milliseconds]
+  while {1} {
+    set pending {}
+    set degraded {}
+    set status {}
+    foreach rng $ranges {
+      lassign $rng r off
+      set dw [cfg_read $target $off]
+      set active [expr {($dw >> 1) & 0x1}]
+      set degr   [expr {$revision >= 3 ? (($dw >> 16) & 0x1) : 0}]
+      if {$active} {
+        lappend status "Range $r active"
+      } elseif {$degr} {
+        lappend status "Range $r active-degraded"
+        lappend degraded $r
+      } else {
+        lappend status "Range $r not active"
+        lappend pending $r
+      }
+    }
+    set elapsed [expr {([clock milliseconds] - $t0) / 1000.0}]
+    if {[llength $pending] == 0} {
+      puts [format "  Memory ready after %.1f s: %s" $elapsed [join $status {, }]]
+      foreach r $degraded {
+        puts "  WARNING: Range $r reports Memory_Active_Degraded=1 -- usable, but with reduced capacity or performance"
+      }
+      return
+    }
+    if {$elapsed >= $timeout_s} {
+      error [format "Memory_Active not set for Range %s within %d s (Memory_Active_Timeout) -- the device's HDM is not ready for traffic" \
+        [join $pending {, }] $timeout_s]
+    }
+    puts [format "  %5.1f s / %d s: %s" $elapsed $timeout_s [join $status {, }]]
+    after 1000
+  }
+}
+
 #----------------------------------------------------------------------------
 # "range" mode: PCIe DVSEC for CXL Devices Range registers (Sec. 8.1.3)
 #----------------------------------------------------------------------------
@@ -200,6 +284,7 @@ proc ecam::setup_hdm_range {} {
   }
 
   enable_cxl_dvsec_mem ep $db
+  wait_memory_active ep
 
   puts ""
   if {$hdm_count == 2} {
@@ -224,20 +309,6 @@ proc ecam::decoder_count_raw {enc} {
     8  { return 16 } 9  { return 20 } 10 { return 24 } 11 { return 28 }
     12 { return 32 }
     default { error [format "Decoder Count field has reserved encoding 0x%X" $enc] }
-  }
-}
-
-# Target Range Type (0=Device Coherent/HDM-D or HDM-DB, 1=Host-only Coherent
-# /HDM-H) chosen from the HDM Decoder Capability's Supported Coherency
-# Models field (CXL 3.x Sec. 8.2.4.20.1).
-proc ecam::choose_target_range_type {coherency_model} {
-  switch $coherency_model {
-    0 {
-      puts "  WARNING: Supported_Coherency_Models=00b (Unknown) -- defaulting Target Range Type to Device Coherent (0)"
-      return 0
-    }
-    2 { return 1 }
-    default { return 0 }
   }
 }
 
@@ -458,7 +529,13 @@ proc ecam::setup_hdm_decoder {} {
   set coherency     [expr {($hdm_cap_dw >> 21) & 0x3}]
   set decoder_count [decoder_count_raw $decoder_enc]
   puts [format "CXL HDM Decoder Capability : Decoder_Count=%d" $decoder_count]
-  set target_range_type [choose_target_range_type $coherency]
+  # The link partner is always a CXL Type 3 device, so the decoder target
+  # range is always Host-only Coherent (HDM-H), Target Range Type = 1,
+  # regardless of what the capability register advertises.
+  if {$coherency == 0} {
+    puts "  WARNING: Supported_Coherency_Models=00b (Unknown) -- using Target Range Type = Host-only Coherent (1)"
+  }
+  set target_range_type 1
 
   # Step 4c: program Decoder 0 with the real (combined) target range.
   set base_hi [expr {($HDM_BASE >> 32) & 0xFFFFFFFF}]
@@ -498,6 +575,8 @@ proc ecam::setup_hdm_decoder {} {
 
   puts ""
   print_decoders $hdm_base $decoder_count
+  puts ""
+  wait_memory_active ep
   puts ""
   show_cxl ep 0x0
   return

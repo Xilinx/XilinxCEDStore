@@ -97,9 +97,15 @@ namespace eval hwtg {
   array set CMD_HELP {}
 
   set CMD_HELP(connect) [join {
-    {No args.}
+    {Usage: hwtg::connect ?target_index|name_pattern?}
     {}
-    {Selects the DPC (PMC Debug Packet Controller) xsdb target, printing}
+    {Optional target override: a plain integer is `targets -set <index>`;}
+    {anything else is a `targets -set -filter {name =~ ...}` pattern.}
+    {Default: {*DPC*}. With several devices on the JTAG chain a}
+    {pattern selects the first match -- run `targets` and pass an index to}
+    {pick a specific device.}
+    {}
+    {Selects the DPC (PMC Debug Packet Controller) xsdb target by default, printing}
     {the specific target index and name landed on (e.g. "target 2 (DPC)").}
     {Independent of design::connect -- it's purely a board-specific}
     {target-selection step.}

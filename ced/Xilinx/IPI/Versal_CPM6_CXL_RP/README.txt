@@ -28,37 +28,49 @@ DESIGN OVERVIEW
     every transaction, for post-processed latency/bandwidth reporting.
   * cxl1_clk clocks every datapath's AXI side and the perf-measurement
     block; its frequency is auto-discovered from the generated .hwh (no
-    fixed value - depends on CXL_REV/PL0/PL2 reference clock selection).
+    fixed value - depends on the CXL_REV selection; it is PL2). PL0 (100 MHz)
+    clocks the PS-to-PL AXI-Lite path and every CSR side, PL1 (200 MHz) is
+    the pcie1_clk.
   * RST_PL (PMC CRP register, fixed address 0xF1260330) carries two fabric
-    resets wired into this design: bit 0 (cxl1_rstn) resets every
-    datapath's CXL/AXI-side logic plus the perf-monitor viral block; bit 2
-    (axil_rstn) resets every custom_axi_tg's CSR side plus the shared GPIO
-    block used for synchronized multi-datapath triggering and the external
-    GPIO block (gpio_ext_axil_0).
+    resets wired into this design: bit 0 (periph_rstn, PL0) resets the AXI-Lite
+    interconnect, every custom_axi_tg's CSR side, the shared GPIO block used
+    for synchronized multi-datapath triggering and the external GPIO block
+    (gpio_ext_axil_0); bit 2 (cxl1_rstn, PL2) resets every datapath's
+    CXL/AXI-side logic plus the PM/viral block.
 
 ADDRESS MAP
 ------------
-CPM6 Ctrl1 outbound regions expose two fixed PCIe/CXL configuration-space
+CPM6 Ctrl1 outbound regions expose two PCIe/CXL configuration-space
 windows (Local/APU-accessible, independent of other windows used for JTAG 
-bring-up):
-  RP (PCIe/CXL config space, local access) ......... 0xE000_0000
-  EP (PCIe/CXL config space, remote access) ........ 0xE010_0000
+bring-up). The xsdb ecam:: package reads them from the generated .hwh
+(design::discover) rather than hardcoding them:
+  RP (PCIe/CXL config space, local access) ......... 0x6_0000_0000
+  EP (PCIe/CXL config space, remote access) ........ 0x6_0010_0000
+The host memory windows for EP BARs are 0x6_1000_0000-0x6_FFFF_FFFF,
+0x7_0000_0000-0x7_FFFF_FFFF and 0x80_0000_0000-0x8F_FFFF_FFFF (64-bit), and
+0xE000_0000-0xEFFF_FFFF (32-bit).
+
+The PS reaches every PL register block below through its FPD_AXI_PL port (no
+NoC), through the window 0xA400_0000-0xAFFF_FFFF.
 
 CXL Host-managed Device Memory (HDM) on the attached EP is programmed at a
 fixed base of 8 TB (0x800_0000_0000) - safely above the 1 TB an EP typically
 advertises, so the assigned range never overlaps host memory below that mark.
-EP BARs are placed in an 8 GB low MMIO window by default, falling back to a
-256 GB high window if the EP's combined BAR footprint doesn't fit.
+EP BARs are assigned from the host memory windows that design::discover
+builds from the generated design's CPM6 outbound regions (32-bit and 64-bit
+windows), not from fixed addresses.
 
 Per-CPI PL register windows (systematically assigned, base + index*stride):
-  custom_axi_tg_<N>/s_axil   ... 0x0201_0020_0000 + N*0x1_0000, 64 KB each
-  perf uram_sdp_4Kx44_<idx>  ... base + idx*0x8000, 32 KB each
-                                 (idx = cpi*4 + iface, iface in
+  custom_axi_tg_<N>/s_axil   ... 0xA800_0000 + N*0x10_0000, 64 KB each
+  perf uram_sdp_4Kx44_<idx>  ... 0xAA00_0000 + (idx/4)*0x10_0000 + (idx%4)*0x1_0000,
+                                 32 KB each (idx = cpi*4 + iface, iface in
                                  f2a_req=0, f2a_data=1, a2f_data=2, a2f_rsp=3)
 axil_gpio4_0 (shared multi-datapath trigger GPIO) has its own single base
-address.
-gpio_ext_axil_0 (board LEDs, pushbuttons, DIP switches; register map in
-src/gpio_ext_axil_slave.sv) is at 0x0201_0025_0000, 4 KB. All of the above are read out of the generated project's .hwh, not
+address (0xA900_0000, 4 KB).
+gpio_ext_axil_0 (board LEDs, 5 pushbuttons, 4 DIP switches; register map in
+src/gpio_ext_axil_slave.sv) is at 0xAC00_0000, 4 KB. The CXL PM/viral block
+(axil_cxl_pm_viral_0; src/axil_cxl_pm_viral.sv) is at 0xAB00_0000, 4 KB. An 8 KB scratch BRAM (axi_bram_ctrl_0, same as the
+AMD EDF base's) is at 0xA400_0000; it is not used by the xsdb packages. All of the above are read out of the generated project's .hwh, not
 hardcoded - see the address-map discovery pass described below.
 
 CONTROLLING THE GENERATED HARDWARE: THE xsdb_scripts TCL PACKAGES
@@ -78,8 +90,11 @@ Once the block diagram above has been generated into a project, xsdb_scripts/
               and bandwidth (GB/s), to stdout or to a file.
   ecam::    - reads/decodes PCIe config space and CXL DVSECs at the RP/EP
               windows above; sets up EP BARs and CXL HDM memory ranges.
-  gpio::    - controls the board's 8 LEDs (static/blink/PWM), reads the 4
+  gpio::    - controls LEDs 3:0 (static/blink/PWM/breath), reads the 5
               pushbuttons and 4 DIP switches, and their input events.
+              LEDs 7:4 are hardware only: each press of pushbutton 4
+              steps them ON -> OFF -> BLINK -> BREATH (state is
+              readable with gpio::led_status).
 
 QUICK START (from an xsdb prompt connected to the JTAG port after generating the design)
 ------------------------------------------------------------------------------
@@ -99,7 +114,7 @@ QUICK START (from an xsdb prompt connected to the JTAG port after generating the
   xsdb% perf::connect
   xsdb% perf::report    ;# real latency/bandwidth numbers from hardware CPI interfaces
   xsdb% gpio::connect
-  xsdb% gpio::led_blink 4 500ms   ;# LED 4 blinks with a 500 ms period
+  xsdb% gpio::led_blink 2 500ms   ;# LED 2 blinks with a 500 ms period
   xsdb% gpio::read                ;# pushbuttons, DIP switches, input events
 
 Every package documents itself: run "<pkg>::help" for a command list, or
@@ -114,3 +129,13 @@ REQUIREMENTS
   * A Versal Premium Gen2 board (VPK360) with CPM6, JTAG-accessible via hw_server/xsdb.
   * A downstream CXL Type 3 device attached to the link for full hardware
     exercise (traffic generation, performance measurement, HDM setup).
+
+VPK360-SPECIFIC BOARD REQUIREMENTS
+---------------------------
+  * Jumper J157 must be OFF.
+    * This selects the board's 100 MHz generated clock as the reference
+      clock for Quad 104 and Quad 105 (CPM6 Controller 1).
+  * External cabling and/or adapter card(s) to connect the VPK360's J130
+    (Amphenol: G03V41322HR) to a physical form factor that a CXL device
+    can be inserted such as CEM or EDSFF
+

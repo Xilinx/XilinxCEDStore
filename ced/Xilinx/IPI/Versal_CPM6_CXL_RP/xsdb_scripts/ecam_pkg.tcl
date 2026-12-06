@@ -1,9 +1,9 @@
 # ecam_pkg.tcl
 #
-# Config-space windows and standard PCI/PCIe/CXL ID tables. BASE below are
-# fixed platform constants (confirmed directly, not .hwh-discovered -- same
-# category as control::RST_PL_ADDR), and every ID table here is PCIe/CXL
-# Base Spec data, true for any conformant device regardless of this CED's
+# Config-space window names and standard PCI/PCIe/CXL ID tables. The window
+# BASE addresses are not kept here: ecam::get_base takes them from
+# design::discover (the .hwh) and errors if it hasn't run. Every ID table
+# here is PCIe/CXL Base Spec data, true for any conformant device regardless of this CED's
 # own RTL.
 
 namespace eval ecam {
@@ -12,8 +12,6 @@ namespace eval ecam {
   # via the RP's own address translation, Type 0 header. ("Local"/"remote"
   # describe which side of the PCIe/CXL link -- do not confuse with
   # design::connect's JTAG target locality.)
-  variable BASE
-  array set BASE {rp 0xE0000000 ep 0xE0100000}
   variable TARGET_NAMES {rp ep}
 
   # Standard PCI header BAR-slot counts (PCIe Base Spec, header type 0 vs 1).
@@ -75,14 +73,9 @@ namespace eval ecam {
   variable DVSEC_EXT_CAP_ID 0x0023   ;# Designated Vendor-Specific Ext Cap (standard PCIe ID)
   variable CXL_VENDOR_ID    0x1E98   ;# CXL Consortium Vendor ID, DVSEC Header 1
 
-  # Host MMIO windows handed out to the EP's BARs by ecam::setup_ep_bars.
-  # The low window is used by default; the high window is only used as a
-  # fallback if the BAR footprint doesn't fit in the low one. Both sit
-  # entirely above 4 GB, so only 64-bit Memory BARs can be placed in them.
-  variable ALLOC_BASE_LOW  0x600000000
-  variable ALLOC_SIZE_LOW  0x200000000  ;# 8 GB
-  variable ALLOC_BASE_HIGH 0x8000000000
-  variable ALLOC_SIZE_HIGH 0x1000000000 ;# 64 GB
+  # The host MMIO windows ecam::setup_ep_bars assigns the EP's BARs from are
+  # not constants: design::discover builds them from the .hwh
+  # (design::get_mem_windows).
 
   # Set by ecam::setup_ep_bars on success; checked by ecam::require_ep_bars_
   # setup, which ecam::setup_hdm's "decoder" mode calls before anything else

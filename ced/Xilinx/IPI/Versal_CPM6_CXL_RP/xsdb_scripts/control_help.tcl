@@ -40,11 +40,12 @@ namespace eval control {
     {No args.}
     {}
     {Reads and prints RST_PL (fixed address 0xF1260330), decoded bit-by-bit}
-    {against what it actually resets in this design: bit 0 (cxl1_rstn)}
-    {covers every cxl_datapath_N's CXL/AXI-side reset (the bridge and the}
-    {traffic generator's m_axi side) plus the perf-monitor viral block;}
-    {bit 2 (axil_rstn) covers every custom_axi_tg_N's CSR-side reset plus}
-    {axil_gpio4_0 and gpio_ext_axil_0; bits 1 and 3 are unconnected in this}
+    {against what it actually resets in this design: bit 0 (periph_rstn)}
+    {covers ctrl_smc, every custom_axi_tg_N's CSR-side reset, axil_gpio4_0}
+    {and gpio_ext_axil_0;}
+    {bit 2 (cxl1_rstn) covers every cxl_datapath_N's CXL/AXI-side reset (the}
+    {bridge and the traffic generator's m_axi side) plus the PM/viral block;}
+    {bits 1 and 3 are unconnected in this}
     {design.}
   } "\n"]
 
@@ -87,8 +88,8 @@ namespace eval control {
   set CMD_HELP(pl_rst_pulse_all) [join {
     {No args.}
     {}
-    {Pulses all 4 RST_PL bits together -- bits 0 and 2 (cxl1_rstn +}
-    {axil_rstn) reset the traffic generator/perf-monitor datapath without a}
+    {Pulses all 4 RST_PL bits together -- bits 0 and 2 (periph_rstn +}
+    {cxl1_rstn) reset the traffic generator/perf-monitor datapath without a}
     {full design::program PDI reload; bits 1 and 3 are not wired to any net}
     {in this design, so pulsing them has no observable effect. Each wired}
     {bit passes through its own independent 2-stage CDC synchronizer, so}

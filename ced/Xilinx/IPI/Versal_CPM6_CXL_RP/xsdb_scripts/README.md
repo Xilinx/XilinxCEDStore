@@ -1,12 +1,13 @@
 # xsdb_scripts: board bring-up and hardware-exercise library
 
-Six TCL packages give an interactive `xsdb` session full control over this
+Seven TCL packages give an interactive `xsdb` session full control over this
 CED's (`Versal_CPM6_CXL_RP`) CXL Root Port hardware over JTAG: board
 bring-up and shared design discovery (`design::`), raw register transport
 and PL reset-pin control (`control::`), traffic-generator control
 (`hwtg::`), performance-counter readout (`perf::`), PCIe/CXL
 configuration-space access (`ecam::`), and the board's external LEDs,
-pushbuttons and DIP switches (`gpio::`). This directory is copied into the
+pushbuttons and DIP switches (`gpio::`), and CPM6 CXL power management and
+viral signaling (`pm::`). This directory is copied into the
 generated Vivado project (alongside `p.gen`, `p.sim`, ... -- see `run.tcl`),
 so it travels with every project this CED produces.
 
@@ -37,26 +38,28 @@ xsdb% if {[hwtg::has_errors 0]} {hwtg::parse_errors 0}  ;# details only if an er
 xsdb% perf::connect
 xsdb% perf::report
 xsdb% gpio::connect
-xsdb% gpio::led_blink 4 500ms
+xsdb% gpio::led_blink 2 500ms
 xsdb% gpio::read
+xsdb% pm::connect
+xsdb% pm::status
 ```
 
 `source xsdb_scripts/all.tcl` is the only command needed to load everything
 -- it sources `design.tcl`, `control.tcl`, `hwtg.tcl`, `perf.tcl`,
-`ecam.tcl`, and `gpio.tcl` in that dependency order. Each of those individual files can
+`ecam.tcl`, `gpio.tcl`, and `pm.tcl` in that dependency order. Each of those individual files can
 also be sourced on its own (they each check their own dependencies and
 error with the exact `source` command to run if something's missing), but
 `all.tcl` is the normal entry point.
 
 **Dependency order:** `design::` -> `control::` -> {`hwtg::`, `perf::`,
-`ecam::`, `gpio::`} (the last four don't depend on each other). `design::` has no
+`ecam::`, `gpio::`, `pm::`} (the last five don't depend on each other). `design::` has no
 dependency on anything else -- it's the foundation:
 - **There is no single, shared "connect" command.** Every package has its
-  own `::connect` (`design::`/`ecam::`/`hwtg::`/`perf::`/`gpio::`), each
+  own `::connect` (`design::`/`ecam::`/`hwtg::`/`perf::`/`gpio::`/`pm::`), each
   selecting whichever xsdb target *that package's own* register accesses
   actually need: a board/root pattern for `design::`, the DPC for
-  `hwtg::`/`perf::`/`gpio::`, the Cortex-A72 #0 (APU) for `ecam::`. xsdb
-  only has ONE current target at a time, and these five `::connect`
+  `hwtg::`/`perf::`/`gpio::`/`pm::`, the Cortex-A72 #0 (APU) for `ecam::`. xsdb
+  only has ONE current target at a time, and these six `::connect`
   commands don't coordinate with each
   other -- calling one silently changes the target another package's
   accesses were relying on. Call whichever package's `::connect` you need
@@ -74,7 +77,10 @@ and pass whichever form matches it if the default (`*Versal*xc2vp*`)
 doesn't work for your setup: a `-filter` name-match pattern, e.g.
 `design::connect {*xcvp1902*}`, or a plain integer target index, e.g.
 `design::connect 1` (does `targets -set 1` directly, no filter). Every
-`::connect` command (`design::`/`ecam::`/`hwtg::`/`perf::`/`gpio::`) prints the
+`::connect` command (`design::`/`ecam::`/`hwtg::`/`perf::`/`gpio::`/`pm::`)
+accepts the same optional index-or-pattern argument (defaults: `*DPC*` for
+`hwtg::`/`perf::`/`gpio::`/`pm::`, `*Cortex-A72 #0*` for `ecam::`); a pattern
+selects the first match, so on a multi-device chain pass an index. Each prints the
 specific target index and name it landed on, e.g. `INFO: perf connected to
 target 2 (DPC)` -- parsed from `targets`' own listing, since `targets -set
 -filter ...` itself returns nothing useful to print.
@@ -113,10 +119,11 @@ package reads from.
 
 | command | summary |
 | --- | --- |
-| `design::discover {?proj_dir_or_hwh_path?}` | parse the generated `.hwh` once: `custom_axi_tg`/`axil_gpio4`/`gpio_ext_axil`/`uram_sdp_4Kx44` base addresses + `cxl1_clk` and `gpio_ext_axil` clock frequencies |
+| `design::discover {?proj_dir_or_hwh_path?}` | parse the generated `.hwh` once: `custom_axi_tg`/`axil_gpio4`/`gpio_ext_axil`/`axil_cxl_pm_viral`/`uram_sdp_4Kx44` base addresses + `cxl1_clk` and `gpio_ext_axil` clock frequencies |
 | `design::set_clk_hz hz` | manually set/override the CXL clock frequency |
 | `design::get_tg_base cpi` | `custom_axi_tg` base address for a datapath |
 | `design::get_trig_gpio_base` | `axil_gpio4_0` (multi-datapath trigger GPIO) base address |
+| `design::get_pm_base` | `axil_cxl_pm_viral_0` (CPM6 PM + viral) base address |
 | `design::get_ext_gpio_base` | `gpio_ext_axil_0` (board LEDs/buttons/switches) base address |
 | `design::get_ext_gpio_clk_hz` | the discovered/set `gpio_ext_axil_0` clock frequency in Hz |
 | `design::set_ext_gpio_clk_hz hz` | manually set/override the `gpio_ext_axil_0` clock frequency |
@@ -125,7 +132,7 @@ package reads from.
 | `design::get_num_cpi` | number of datapaths discovered |
 | `design::get_cxl_indices` | list of discovered CXL datapath indices |
 | `design::connect {?target?}` | select the JTAG target -- a `-filter` pattern, or a plain integer index (shared by every package) |
-| `design::program` | full board bring-up: program `boot.pdi`/`pld.pdi`, toggle PERSTN, check the link |
+| `design::program {?target?}` | full board bring-up: program `boot.pdi`/`pld.pdi`, toggle PERSTN, check the link; optional target index/pattern overrides `TARGET_PATTERN` |
 | `design::check_link_status` | read and print CPM6 Ctrl1's link state |
 | `design::setup_mio_as_gpio pin dir ?dfault?` | configure a MIO pin for GPIO use |
 | `design::verify_mio pin dir ?value?` | verify a MIO-as-GPIO pin's configuration |
@@ -156,11 +163,16 @@ Check if the link is up...
 [design:INFO]   Flit mode        : 256B Flit
 ```
 
-`design::TARGET_INDEX` (default `1`, i.e. `targets 1` / "the Versal root")
-is `design::program`'s own target-selection convention -- board/session-
-specific, run `targets` yourself if index 1 doesn't select the right
-target on your chain. It's independent of `design::connect`'s
-pattern-based target selection.
+`design::program` and `design::connect` both select the first target matching
+`design::TARGET_PATTERN` (default `*Versal*xc2vp*`). With several devices on
+the JTAG chain that may not be the one you want: override it per call with
+`design::program <index|name_pattern>` (an integer is `targets <index>`;
+anything else is a `targets -set -filter` name pattern, e.g.
+`design::program 39`) -- this only changes the target used for the PDI
+download (it may be the PMC); the PERSTN/link-check steps that follow always
+switch back to the `design::TARGET_PATTERN` target, which they need for
+register access -- or for the whole session with
+`set design::TARGET_PATTERN {*xcvp1902*}`. Run `targets` to see the chain.
 
 `setup_mio_as_gpio`, `verify_mio`, `drive_mio`, and `check_link_status` are
 all usable standalone; `check_link_status`'s controller is hardcoded to
@@ -183,10 +195,11 @@ the PMC's `RST_PL` fabric-reset register.
 | `control::pl_rst_pulse_all` | pulse all 4 RST_PL bits together (bits 0/2 wired, 1/3 unwired) |
 
 `RST_PL` (PMC CRP register, fixed address `0xF1260330`) has two bits this
-design actually wires: bit 0 (`cxl1_rstn`) resets every `cxl_datapath_N`'s
-CXL/AXI-side logic (the bridge and the traffic generator's `m_axi` side)
-plus the perf-monitor viral block; bit 2 (`axil_rstn`) resets every
-`custom_axi_tg_N`'s CSR-side logic plus `axil_gpio4_0` and `gpio_ext_axil_0`. Bits 1 and 3 exist
+design actually wires: bit 0 (`periph_rstn`, PL0) resets `ctrl_smc`, every
+`custom_axi_tg_N`'s CSR-side logic, `axil_gpio4_0` and `gpio_ext_axil_0`;
+bit 2 (`cxl1_rstn`, PL2) resets every `cxl_datapath_N`'s CXL/AXI-side logic
+(the bridge and the traffic generator's `m_axi` side) plus the PM/viral
+block. Bits 1 and 3 exist
 in the register but aren't connected to anything here. `pl_rst_pulse_all`
 pulses all 4 bits (0-3) together -- a quick way to reset the traffic
 generator/perf-monitor datapath without a full `design::program` PDI
@@ -242,7 +255,7 @@ authoritative bit layout):
 
 | command | summary |
 | --- | --- |
-| `hwtg::connect` | select the DPC xsdb target |
+| `hwtg::connect {?target?}` | select the DPC xsdb target |
 | `hwtg::load_append cpi line` | program at the next free index |
 | `hwtg::load_at cpi idx line` | program (or reprogram) a specific index |
 | `hwtg::load_interactive cpi` | prompts for index/opcode/fields on stdin |
@@ -269,10 +282,10 @@ bandwidth figures.
 
 | command | summary |
 | --- | --- |
-| `perf::connect` | select the DPC xsdb target |
+| `perf::connect {?target?}` | select the DPC xsdb target |
 | `perf::read_ram cpi iface` | read all captured `{cnt,tag}` entries for one URAM |
 | `perf::read_datapath cpi` | `read_ram` on all 4 interfaces for one cpi, printing each one's entry count |
-| `perf::get_ram_entries cpi iface` | binary-search one URAM's entry count (12 probes, no entry decode) |
+| `perf::get_ram_entries cpi iface` | `read_ram` for one URAM, returning just its entry count |
 | `perf::get_datapath_entries cpi` | `get_ram_entries` on all 4 interfaces for one cpi |
 | `perf::reset_ram cpi iface` | reset one URAM's write pointer |
 | `perf::reset_all {?cpi_list?}` | `reset_ram` on every interface for the given (default: all) cpi(s) |
@@ -282,22 +295,21 @@ bandwidth figures.
 | `perf::bandwidth cpi iface` | single-path bandwidth (GB/s) over its own capture span |
 | `perf::bandwidth_all {?cpi_list?}` | combined read+write bandwidth across cpi(s), spanning-window method (not summed) |
 | `perf::report {?cpi_list?}` | per-datapath read/write latency tables+histograms, plus a bandwidth summary table; prints only |
-| `perf::report_to_file {?cpi_list?} {?filename?}` | same as `report`, written to `filename` (default `latency_report.txt`) instead of stdout |
+| `perf::report_to_file {?cpi_list?} {?filename?}` | same as `report`, written to `filename` (default `perf_report.txt`) instead of stdout |
 | `perf::get_raw {?cpi_list?}` | nested `{cpi -> {iface -> entries}}` dict of every captured `{cnt,tag}` entry |
 | `perf::raw_to_file {?cpi_list?} {?ftype?} {?fname?}` | `get_raw`, written to `fname.ftype` (`ftype`: `txt` default, `csv`, or `yaml`) |
+
+Every command above that takes a `?cpi_list?` accepts a space-separated Tcl
+list (e.g. `{0 1}`, not `0,1`); omitting it, passing `{}`, or passing `all`
+(any case) means every discovered datapath.
 
 Each URAM is an ordered log, not a live counter array: `waddr` auto-
 increments on every captured transaction, and the hardware forces reads at
 or beyond the write pointer to all-zero -- a real, deterministic
-end-of-data marker `perf::read_ram` relies on (linear scan, stopping at the
-first zero) and `perf::get_ram_entries` relies on too, but via binary
-search instead -- it only needs the entry COUNT, not every entry's decoded
-value, so it bisects the same 0..MAX_ENTRIES range in `ceil(log2(4097))=12`
-probes instead of up to 4096. This assumes no legitimately-written entry
-ever itself decodes to raw 0 (`cnt=0` and `tag=0` at once), same as
-`read_ram`'s linear scan already does -- binary search just relies on that
-assumption more heavily, since a false zero mid-search silently returns the
-wrong count rather than just stopping one entry early. There's no control/status
+end-of-data marker `perf::read_ram` relies on: it reads the whole URAM in
+one command and keeps the entries before the first zero. This assumes no
+legitimately-written entry ever itself decodes to raw 0 (`cnt=0` and `tag=0`
+at once). There's no control/status
 register for this block at all: "reset" is any completed AXI-Lite write to
 the URAM's own base address, and "capture" is inherently continuous
 whenever valid CXL transactions occur (there's no start/stop/done bit to
@@ -341,11 +353,9 @@ instead of erroring.
 `design::get_clk_hz` isn't set, since latency (ns) can't be computed from
 raw counter deltas without it; call `design::discover` (auto-discovery) or
 `design::set_clk_hz <hz>` first. `perf::read_ram`/`perf::read_datapath`/
-`perf::report` each print `"INFO: This may take several minutes."` right at
-the start (always to real stdout, even when called via
-`perf::report_to_file`, since it's a live status notice and not part of the
-saved report content). Each per-datapath latency table is followed by a
-full-width `-` rule separating it from its histogram below. A subsection
+`perf::report` read each URAM with a single `mrd -size d` command. Each
+per-datapath latency table is followed by a full-width `-` rule separating it
+from its histogram below. A subsection
 with no computable latency prints `"(no entries -- <reason>)"` using
 `perf::compute_latency`'s actual error text (not a generic message) --
 except the `-- run perf::capture first` suggestion on the "insufficient
@@ -359,10 +369,15 @@ not a banner.
 Reads BARs, walks the standard PCI capability list and the PCIe extended
 capability list, and finds/decodes CXL DVSEC structures, against two fixed
 configuration-space windows: this design's own Root Port (`rp`, Type 1
-header, base `0xE0000000`) and the one downstream CXL device attached to
-the link (`ep`, Type 0 header, base `0xE0100000`). These are fixed
-platform addresses, not `.hwh`-discovered -- unrelated to the `0xFC`
-CPM6-DBI register windows referenced elsewhere on this platform.
+header) and the one downstream CXL device attached to the link (`ep`,
+Type 0 header). Their base addresses are discovered from the `.hwh` by
+`design::discover` (the CPM6 Ctrl1 outbound regions whose target is
+`CFG_TYPE1` for the RP and `CFG_TYPE0` for the EP; read them back with
+`design::get_ecam_base rp|ep`), so they follow the generated design's
+address map -- `0x6_0000_0000`/`0x6_0010_0000` in both personas. If
+`design::discover` hasn't run, every `ecam::` config-space access errors
+-- there is no built-in default address. Unrelated to the `0xFC` CPM6-DBI
+register windows referenced elsewhere on this platform.
 
 **Not true bus/device/function ECAM.** This design is a fixed,
 single-function Root Port wired to one downstream device -- there's no bus
@@ -371,11 +386,11 @@ config-space-shaped register windows, not `{bus,dev,func}`-indexed access.
 
 | command | summary |
 | --- | --- |
-| `ecam::connect` | select the Cortex-A72 #0 (APU) xsdb target and clear its registers |
+| `ecam::connect {?target?}` | select the Cortex-A72 #0 (APU) xsdb target and clear its registers |
 | `ecam::cfg_read target offset` | raw 32-bit config-space read |
 | `ecam::cfg_write target offset value` | raw 32-bit config-space write |
 | `ecam::id {?target?}` | Vendor ID / Device ID |
-| `ecam::read_bars {?target?}` | read and decode every BAR (`rp` has 2 slots, `ep` has 6) |
+| `ecam::read_bars {?target?}` | read and decode every BAR (`rp` has 2 slots, `ep` has 6); a BAR hardwired to zero is reported as `unimplemented` |
 | `ecam::walk_caps {?target?}` | walk the standard PCI capability list (offset `0x34`) |
 | `ecam::walk_ext_caps {?target?}` | walk the PCIe extended capability list (offset `0x100`) |
 | `ecam::find_cxl target` | find CXL DVSEC entries (Vendor ID `0x1E98`) |
@@ -394,7 +409,11 @@ Component Registers, not CXL traffic) -- the genuinely useful CXL address
 data (HDM decoder ranges) lives in the CXL Device DVSEC (`0x0000`) on the
 `ep` side instead, via `ecam::show_cxl`, which also decodes `0x0007` (PCIe
 DVSEC for Flex Bus Port) and `0x0008` (Register Locator DVSEC); any other
-DVSEC ID gets a labeled-DWORD dump only. `show_cxl`'s optional second
+DVSEC ID gets a labeled-DWORD dump only. For the CXL Device DVSEC the decode
+includes `Mem_HwInit_Mode`, `Viral_Capable`, each range's `Memory_Active` and
+`Memory_Active_Timeout` (shown as its enumerated value, or `N/A` when
+`Mem_HwInit_Mode=0`), and -- on DVSEC Revision 3 or later --
+`Memory_Active_Degraded`. `show_cxl`'s optional second
 argument filters to one DVSEC: a value that's a valid CXL DVSEC ID (`0x0`,
 `0x2`-`0x5`, `0x7`-`0xA`) is looked up by ID, anything else is treated as a
 raw `dvsec_offset` (real offsets are always `>= 0x100`, so there's no
@@ -404,11 +423,20 @@ ambiguity).
 would normally do during PCIe enumeration -- it must run before anything
 that accesses the ep's BAR-mapped memory (e.g. CXL Component Registers
 reached via a Register Locator DVSEC block). It probes the ep's 6 BAR
-registers (only 64-bit Memory BARs are supported), places each in a host
-MMIO window (an 8 GB low window by default, falling back to a 256 GB high
-window if the footprint doesn't fit), widens the rp's Type 1 Prefetchable
-Memory Base/Limit registers to cover them, and sets Memory Space Enable on
-both. No args -- this CED has exactly one ep and one rp.
+registers (32-bit and 64-bit Memory BARs are both supported) and assigns
+them from the 32-bit and 64-bit memory windows `design::discover` built from
+the `.hwh` (`design::get_mem_windows 32|64`), each BAR naturally aligned. The
+rp forwards memory through two windows -- non-prefetchable (below 4 GB) and
+prefetchable (64-bit) -- so a 64-bit prefetchable BAR can use either, but
+every other memory BAR must be below 4 GB, in the non-prefetchable window.
+BARs are kept in a single window whenever possible (all in one 64-bit
+window if none needs the low window; otherwise all in one 32-bit window if
+they fit); only if they don't are the low-only BARs and the 64-bit
+prefetchable BARs split across a 32-bit and a 64-bit window. It then
+programs the rp's Memory Base/Limit and Prefetchable Memory Base/Limit to
+cover exactly what was placed in each (disabling an unused one), and sets
+Memory Space Enable on both. Errors if `design::discover` hasn't run. No
+args -- this CED has exactly one ep and one rp.
 
 `ecam::setup_hdm {range|decoder}` sets up CXL Host-managed Device Memory on
 the ep at a fixed base of 8 TB (well above the 1 TB a device typically
@@ -423,8 +451,18 @@ it errors immediately (`call ecam::setup_ep_bars first`) unless
 `ecam::setup_ep_bars` has already run successfully this session, since
 that's the only way its Component Register block is reachable -- and
 programs a single decoder with the combined size of every DVSEC range.
-Both modes finish by printing `ecam::show_cxl ep 0x0`; `decoder` also
-prints every implemented decoder's programmed state.
+Before finishing, both modes wait for the device's memory to be ready. If
+the device reports `Mem_HwInit_Mode=1` (it initializes its own memory) they
+poll once per second until every range has `Memory_Active=1` -- or, on DVSEC
+Revision 3 or later, `Memory_Active_Degraded=1` (usable at reduced capacity or
+performance; a warning is printed) -- for up to the largest range's
+`Memory_Active_Timeout` (a reserved encoding waits the 256 s maximum),
+printing progress each second, and error if a range is still not active when
+the time is up. With `Mem_HwInit_Mode=0` there is nothing to wait for. Start
+traffic only after `setup_hdm` returns: HDM that is not yet active is not
+serviced, so a traffic generator started too early can hang with reads
+outstanding. Both modes then finish by printing `ecam::show_cxl ep 0x0`;
+`decoder` also prints every implemented decoder's programmed state.
 
 Every register read is printed as one tabular line, `CFG | TAG | offset =
 value : {description}` (`TAG` is `HEADER` for offset `< 0x40`, `CAP` for
@@ -441,7 +479,7 @@ call the individual commands directly if you need their data back):
 ```
 xsdb% ecam::report
 
-RP : Local Access | ECAM Base: 0xE0000000
+RP : Local Access | ECAM Base: 0x600000000
 ------------------------------------------
 CFG | HEADER | 0x000 = 0x12341E98 : {Device ID, Vendor ID}
 CFG | HEADER | 0x010 = 0x0000000C : {BAR0: Memory, 64b, pre-fetchable}
@@ -451,64 +489,115 @@ CFG | CAP    | 0x050 = 0x00000010 : {PCI Express}
 CFG | ECAP   | 0x100 = 0x14010001 : {Advanced Error Reporting (AER)}
 CFG | ECAP   | 0x140 = 0x18010023 : {PCIe DVSEC for Flex Bus Port (ID=0x7)}
 
-EP : Remote Access | ECAM Base: 0xE0100000
+EP : Remote Access | ECAM Base: 0x600100000
 -------------------------------------------
   (unavailable: ecam target 'ep' reads all-Fs at offset 0 -- no device present (link down, or nothing attached for 'ep'))
 ```
 
 ## `gpio::` -- external LEDs, pushbuttons and DIP switches
 
-Controls `gpio_ext_axil_0` (`src/gpio_ext_axil_slave.sv`): 8 LEDs with
-static, blink and PWM modes, 4 debounced pushbuttons, 4 debounced DIP
-switches, sticky edge-event status for the inputs, and a soft reset. Requires
+Controls `gpio_ext_axil_0` (`src/gpio_ext_axil_slave.sv`): 4
+register-controlled LEDs (0..3) with static, blink, PWM and breath modes, 5
+debounced pushbuttons, 4 debounced DIP switches, sticky edge-event status for
+the inputs, and a soft reset. LEDs 4..7 are driven purely by hardware: each
+press of pushbutton 4 (`gpio_btn[4]`) steps them ON -> OFF -> BLINK -> BREATH
+-> ON (they start ON). They are read-only (visible in `LED_VAL[7:4]` and the
+`LED_MODE` upper nibbles, shown by `gpio::led_status`) and cannot be
+controlled with these commands. Requires
 `design::discover` to have found the block's base address and clock
 frequency. This is a different block from `axil_gpio4_0` (the
 multi-datapath trigger GPIO behind `hwtg::ext_trigger`).
 
 | command | summary |
 | --- | --- |
-| `gpio::connect` | select the DPC xsdb target |
+| `gpio::connect {?target?}` | select the DPC xsdb target |
 | `gpio::dump` | print every readable register, by offset |
-| `gpio::led_write value` | write all 8 LED values (or enables) at once |
-| `gpio::led_set led on\|off` | turn one LED on or off (or enable/disable its blink/PWM) |
-| `gpio::led_mode led static\|blink\|pwm` | set one LED's mode |
+| `gpio::led_status` | print the enable and mode of all 8 LEDs (4..7 are hardware-controlled, read-only) |
+| `gpio::led_write value` | write all 4 register-controlled LED values (or enables) at once |
+| `gpio::led_set led on\|off` | turn one LED on or off (or enable/disable its blink/PWM/breath) |
+| `gpio::led_mode led static\|blink\|pwm\|breath` | set one LED's mode |
 | `gpio::led_blink led period` | blink one LED; `period` is `<x>ms` or `<y>s` (unit required) |
 | `gpio::led_pwm led duty` | drive one LED with a PWM duty cycle; `duty` is `<n>%`, n 0..100 (the `%` is required) |
-| `gpio::led_off` | all LEDs off and back to static mode |
-| `gpio::btn` / `gpio::sw` | return the 4 debounced pushbuttons / DIP switches as an integer |
+| `gpio::led_breath led` | make one LED breathe (mode + enable; fixed hardware rate) |
+| `gpio::led_off` | LEDs 0..3 off and back to static mode |
+| `gpio::btn` / `gpio::sw` | return the 5 debounced pushbuttons / 4 DIP switches as an integer |
 | `gpio::read` | print the debounced inputs and their pending event status |
 | `gpio::irq_config btn\|sw edges ?enable_mask?` | choose which edges latch an event per input, and the interrupt enables |
 | `gpio::irq_status btn\|sw` | return the sticky event status bits (does not clear them) |
 | `gpio::irq_clear btn\|sw mask` | clear sticky event status bits |
-| `gpio::soft_reset` | reset the block's registers, LED engine and debouncers |
+| `gpio::soft_reset` | reset the block's registers, LED engine (LEDs 7:4 return to ON) and debouncers |
 
 ```
 xsdb% gpio::connect
 INFO: gpio connected to target 2 (DPC)
-xsdb% gpio::led_blink 4 500ms
-INFO: LED 4 mode = blink
-INFO: LED 4 on
-INFO: LED 4 blinking, period 500 ms (requested 500ms, LED_CNT4 = 62499999)
-xsdb% gpio::led_pwm 5 25%
+xsdb% gpio::led_blink 2 500ms
+INFO: LED 2 mode = blink
+INFO: LED 2 on
+INFO: LED 2 blinking, period 500 ms (requested 500ms, LED_CNT2 = 62499999)
+xsdb% gpio::led_pwm 3 25%
 xsdb% gpio::irq_config btn rise
 xsdb% gpio::irq_status btn
 ```
 
 `led_blink` programs the block's blink counter in steps of 2 clocks of its
-own clock (the `CLK_FREQ_HZ` parameter `run.tcl` sets from the `axil_clk`
-frequency), and prints the period it actually programmed. The pushbutton and
+own clock (the `CLK_FREQ_HZ` parameter `run.tcl` sets from the 100 MHz PL0
+peripheral clock), and prints the period it actually programmed. The pushbutton and
 DIP switch interrupt outputs (`btn_irq`, `switch_irq`, `any_irq`) are not
 connected to anything in this design, so read events with `gpio::irq_status`.
 `gpio::soft_reset` is a hardware soft reset of the block, separate from the
-`RST_PL` bit 2 reset (`control::pl_rst_*`) that also resets it.
+`RST_PL` bit 0 reset (`control::pl_rst_*`) that also resets it.
+
+## `pm::` -- CXL power mgmt. VDMs and viral
+
+Controls `axil_cxl_pm_viral_0` (`src/axil_cxl_pm_viral.sv`). Commands are
+named after CXL PM VDMs; the `cpm6_pm_in`/`cpm6_pm_out` bit positions are
+translated inside the package, so no raw bit access is needed. Requires
+`design::discover` to have found the block's base address.
+
+| command | summary |
+| --- | --- |
+| `pm::connect {?target?}` | select the DPC xsdb target |
+| `pm::status` | print received VDMs, viral status and interrupt state |
+| `pm::send_vdm cmd ?options?` | send `pmrsp`, `pmgo` (`-ltr n`), `gpf_ph1` (`-powerfail_imm`, `-cache_flush`), `gpf_ph2` (`-cache_flush_err`) or `resetprep` (`-reset_type n`, `-prep_type n`); then checks for the request ack |
+| `pm::l1_entry` | trigger entry to L1 (not a VDM); checks for the request ack |
+| `pm::get_vdm ?cmd ...?` | print and return the received VDMs from the sticky latch (default: all) |
+| `pm::get_vdm_clear ?cmd ...?` | clear the received-VDM state (default: all) |
+| `pm::viral_set 0\|1` | drive `cpm6_tx_viral` |
+| `pm::viral_status` / `pm::viral_clear` | print the viral bits and the rx viral sticky / clear the sticky |
+| `pm::irq_config pm cmd ...\|all\|none` | choose which received VDMs assert `pm_out_msg_irq` |
+| `pm::irq_config viral on\|off` | enable `rx_viral_irq` |
+| `pm::irq_status` | print the state of both interrupt outputs |
+| `pm::dump` | raw register dump of the block (debug) |
+
+Received-VDM names for `get_vdm`/`get_vdm_clear`/`irq_config`: `pmreq`,
+`gpf_ph1`, `gpf_ph2`, `cache_flush_err`, `resetprep`, `error_vdm`,
+`gpf_capable`, `pm_in_ack`.
+
+```
+xsdb% pm::connect
+xsdb% pm::send_vdm pmgo -ltr 0x1234
+INFO: sent PMREQ GO VDM, LTR = 0x1234
+INFO: cpm6_pm_in_req_ack seen
+xsdb% pm::get_vdm
+xsdb% pm::irq_config pm pmreq resetprep
+xsdb% pm::irq_config viral on
+```
+
+**LTR registers.** `pmrsp` and `pmgo` each have their own LTR register in the
+block (`PMREQ_RSP_LTR`, `PMREQ_GO_LTR`); `-ltr` loads it, and the block drives
+it onto `cpm6_pm_in[32:2]` while the command bit is pulsed (omit `-ltr` to
+send the value already stored). For received PMREQs, `rcvd_pmreq` makes
+`cpm6_pm_out[32:1]` carry the LTR instead of status. The block therefore keeps
+those bits out of the sticky latch and captures the LTR into its own register,
+so `get_vdm` shows the LTR of the most recent PMREQ on the `pmreq` line and
+every other line means what it says.
+
+**Request ack.** After `send_vdm` or `l1_entry`, the package reads
+the `cpm6_pm_in_req_ack` sticky bit once (`cpm6_pm_out` only pulses, so a
+live read would never catch it), then clears it. A
+missing ack prints a warning; the command returns 1 if the ack was seen, else
+0.
 
 ## Known limitation
 
-`control_xsdb.tcl`'s `rd32` parses `mrd`'s printed return value (last
-whitespace-separated token). This has not been validated against a live
-`xsdb` session in this repository -- confirm the parse matches your xsdb
-version's `mrd -force <addr> 1` output, and adjust `control::rd32` if it
-doesn't. `perf::rd64` builds on this same primitive, reading a 64-bit URAM
-entry as two 32-bit words (`addr`, `addr+4`) reassembled `(hi<<32)|lo` --
-worth a spot-check against one known entry on real hardware, since if the
-low/high word order is reversed, it's a one-line swap in `perf::rd64`.
+None

@@ -72,7 +72,7 @@ proc control::pl_rst_pulse {args} {
   puts "INFO: RST_PL bit $bit pulsed"
 }
 
-# Pulses all 4 RST_PL bits together -- bits 0/2 (cxl1_rstn/axil_rstn) reset
+# Pulses all 4 RST_PL bits together -- bits 0/2 (periph_rstn/cxl1_rstn) reset
 # the traffic generator/perf-monitor datapath without a full design::program
 # PDI reload; bits 1/3 are not wired to any net in this design, so pulsing
 # them has no observable effect, but the register write still touches them.
@@ -86,6 +86,6 @@ proc control::pl_rst_pulse_all {} {
   set cur [rd32 $RST_PL_ADDR]
   wr32 $RST_PL_ADDR [expr {$cur | $mask}]
   wr32 $RST_PL_ADDR [expr {$cur & ~$mask}]
-  puts "INFO: RST_PL bits 0-3 pulsed together -- cxl1_rstn + axil_rstn wired,"
+  puts "INFO: RST_PL bits 0-3 pulsed together -- periph_rstn + cxl1_rstn wired,"
   puts "      bits 1/3 unwired in this design"
 }

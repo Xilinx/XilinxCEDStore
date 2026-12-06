@@ -9,18 +9,17 @@
 # Selects the DPC (PMC Debug Packet Controller) xsdb target, printing which
 # target got assigned. Independent of design::connect -- it's purely a
 # board-specific target-selection step.
-proc perf::connect {} {
-  targets -set -filter {name =~ "*DPC*"}
-  puts "INFO: perf connected to target [design::current_target_desc]"
+proc perf::connect {args} {
+  chk::nargs perf::connect $args 0 1 "?target_index|name_pattern?"
+  lassign $args target
+  set how [design::select_target $target {*DPC*}]
+  puts "INFO: perf connected to target [design::current_target_desc] (selected by $how)"
 }
 
-# Reads one 64-bit URAM entry as two 32-bit control::rd32 calls (addr,
-# addr+4) reassembled (hi<<32)|lo, since the register bus is genuinely 64
-# bits wide but the JTAG path only reads 32 bits at a time.
+# Reads one 64-bit URAM entry with a single `mrd -size d` (control::rd64),
+# i.e. one xsdb command per entry instead of two 32-bit reads.
 proc perf::rd64 {addr} {
-  set lo [control::rd32 $addr]
-  set hi [control::rd32 [expr {$addr + 4}]]
-  return [expr {($hi << 32) | $lo}]
+  return [control::rd64 $addr]
 }
 
 proc perf::get_entry_addr {cpi iface idx} {
@@ -71,11 +70,12 @@ proc perf::resolve_chan {caller chan} {
   return [::chk::channel $caller chan $chan]
 }
 
-# Optional cpi list: "" means every discovered datapath; otherwise every
-# element must be a discovered datapath. The whole list is checked before
-# the caller does anything with any element.
+# Optional cpi list: "" or "all" (any case) means every discovered datapath;
+# otherwise every element must be a discovered datapath. The whole list is
+# checked before the caller does anything with any element.
 proc perf::resolve_cpi_list {caller cpi_list} {
-  if {[llength $cpi_list] == 0} {
+  if {[llength $cpi_list] == 0 ||
+      ([llength $cpi_list] == 1 && [string tolower $cpi_list] eq "all")} {
     set cpi_list [design::get_cxl_indices]
     if {[llength $cpi_list] == 0} {
       error "$caller: no datapaths discovered yet -- call design::discover first"
@@ -92,12 +92,19 @@ proc perf::resolve_cpi_list {caller cpi_list} {
 # (which have their own, more meaningful summary lines) so a single
 # datapath read doesn't also spam a "Datapath N | IFACE | Entries: n" line;
 # perf::read_ram is the printing wrapper around this for direct/interactive use.
+#
+# Reads the ENTIRE URAM (MAX_ENTRIES 64-bit words) in one xsdb command, then
+# trims to the valid entries in Tcl: a single large read costs about the same
+# as one tiny one (per-command overhead dominates), so it beats both a
+# per-entry scan or a binary search for the write pointer. Valid entries end
+# at the first all-zero word (hardware guarantee: any index at/beyond the
+# write pointer reads back '0).
 proc perf::read_ram_entries {cpi iface} {
   variable MAX_ENTRIES
+  set words [control::rd64_block [get_entry_addr $cpi $iface 0] $MAX_ENTRIES]
   set entries {}
-  for {set idx 0} {$idx < $MAX_ENTRIES} {incr idx} {
-    set val [rd64 [get_entry_addr $cpi $iface $idx]]
-    if {$val == 0} { break }    ;# hardware-forced OOR zero == end of data
+  foreach val $words {
+    if {$val == 0} { break }
     lappend entries [decode_entry $val]
   }
   return $entries
@@ -108,7 +115,6 @@ proc perf::read_ram {args} {
   lassign $args cpi iface chan
   check_cpi_iface perf::read_ram $cpi $iface
   set chan [resolve_chan perf::read_ram $chan]
-  puts stdout "INFO: This may take several minutes."
   set entries [read_ram_entries $cpi $iface]
   puts $chan [format "Datapath %d | %-*s | Entries: %d" $cpi [iface_label_width] [iface_label $iface] [llength $entries]]
   return $entries
@@ -135,48 +141,20 @@ proc perf::read_datapath {args} {
   ::chk::nargs perf::read_datapath $args 1 1 "cpi"
   lassign $args cpi
   ::chk::cpi perf::read_datapath $cpi
-  puts stdout "INFO: This may take several minutes."
   variable IFACE_NAMES
   foreach iface $IFACE_NAMES { read_ram $cpi $iface }
   return
 }
 
-# Binary search for the write-pointer boundary instead of a linear scan: at
-# most ceil(log2(MAX_ENTRIES+1)) probes (12 for MAX_ENTRIES=4096) instead of
-# up to MAX_ENTRIES reads, since this only needs the COUNT, not every
-# entry's decoded value. Relies on the same hardware guarantee read_ram_entries
-# does -- any index at/beyond the write pointer reads back all-zero -- PLUS
-# the assumption that no legitimately-written entry ever decodes to raw 0
-# itself (cnt=0 and tag=0 at once), since that would make the "is this index
-# written" predicate non-monotonic and silently return the wrong count.
-proc perf::binary_search_entry_count {cpi iface} {
-  variable MAX_ENTRIES
-  set lo 0
-  set hi $MAX_ENTRIES
-  while {$lo < $hi} {
-    set mid [expr {($lo + $hi) / 2}]
-    set val [rd64 [get_entry_addr $cpi $iface $mid]]
-    if {$val == 0} {
-      set hi $mid
-    } else {
-      set lo [expr {$mid + 1}]
-    }
-  }
-  return $lo
-}
-
-# Fast entry-count query -- does NOT fetch/decode every entry like
-# perf::read_ram does, only enough probes to binary-search the write-pointer
-# boundary. Prints the same one-line summary as perf::read_ram, but returns
-# just the count (an integer), not a list of {cnt tag} entries.
+# Entry-count query: runs perf::read_ram (so prints the same one-line
+# "Datapath N | IFACE | Entries: n" summary) and returns just the count (an
+# integer) instead of the list of {cnt tag} entries.
 proc perf::get_ram_entries {args} {
   ::chk::nargs perf::get_ram_entries $args 2 3 "cpi iface ?chan?"
   lassign $args cpi iface chan
   check_cpi_iface perf::get_ram_entries $cpi $iface
   set chan [resolve_chan perf::get_ram_entries $chan]
-  set n [binary_search_entry_count $cpi $iface]
-  puts $chan [format "Datapath %d | %-*s | Entries: %d" $cpi [iface_label_width] [iface_label $iface] $n]
-  return $n
+  return [llength [read_ram $cpi $iface $chan]]
 }
 
 # perf::get_ram_entries on all 4 interfaces for one cpi. Purely a display
@@ -719,7 +697,6 @@ proc perf::report {args} {
   if {[catch {design::get_clk_hz} clk_err]} {
     error "perf::report: cannot compute latency without a clock frequency -- $clk_err"
   }
-  puts stdout "INFO: This may take several minutes."
   set cache_by_cpi [dict create]
   foreach cpi $cpi_list {
     set entry_cache [read_cpi_entries $cpi]
@@ -750,12 +727,12 @@ proc perf::report {args} {
 
 # Same report as perf::report, written to a file instead of stdout --
 # handy for saving results. cpi_list defaults to every discovered cpi;
-# filename defaults to "latency_report.txt".
+# filename defaults to "perf_report.txt".
 proc perf::report_to_file {args} {
   ::chk::nargs perf::report_to_file $args 0 2 "?cpi_list? ?filename?"
   lassign $args cpi_list filename
   set cpi_list [resolve_cpi_list perf::report_to_file $cpi_list]
-  if {$filename eq ""} { set filename "latency_report.txt" }
+  if {$filename eq ""} { set filename "perf_report.txt" }
   ::chk::file_writable perf::report_to_file filename $filename
   set fh [open $filename w]
   report $cpi_list $fh

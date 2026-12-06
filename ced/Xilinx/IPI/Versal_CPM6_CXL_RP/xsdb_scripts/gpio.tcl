@@ -1,6 +1,7 @@
-# gpio.tcl - top-level loader for the external-GPIO control library: 8 LEDs
-# (static/blink/PWM), 4 pushbuttons, 4 DIP switches, input events and a soft
-# reset on gpio_ext_axil_0. Requires design:: and control:: already loaded
+# gpio.tcl - top-level loader for the external-GPIO control library: 4
+# register-controlled LEDs (static/blink/PWM/breath), 5 pushbuttons, 4 DIP
+# switches, input events and a soft reset on gpio_ext_axil_0. (The other 4
+# LEDs are hardware controlled by pushbutton 4 and are read-only.) Requires design:: and control:: already loaded
 # (for the address map/clock discovery and the JTAG register transport
 # respectively) -- source design.tcl and control.tcl first, or just source
 # all.tcl.
@@ -11,8 +12,8 @@
 #   design::program                 ;# loads the PDI
 #   gpio::connect
 #   gpio::led_write 0x0F
-#   gpio::led_blink 4 500ms
-#   gpio::led_pwm 5 25%
+#   gpio::led_blink 2 500ms
+#   gpio::led_pwm 3 25%
 #   gpio::read
 #   gpio::irq_config btn both
 #   gpio::irq_status btn

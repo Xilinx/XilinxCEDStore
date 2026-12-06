@@ -55,6 +55,8 @@ proc getSupportedBoards {} {
 }
 
 proc addOptions {DESIGNOBJ PROJECT_PARAM.BOARD_PART} {
+  lappend x [dict create name "PERSONA" type "string" value "HW_Designer" \
+    value_list {HW_Designer Embedded_Linux} enabled true]
   lappend x [dict create name "NUM_CPI" type "string" value "4" \
     value_list {"1 1" "2 2" "3 3" "4 4"} enabled true]
   lappend x [dict create name "CXL_REV" type "string" value "3.1" \
@@ -76,6 +78,11 @@ proc addGUILayout {DESIGNOBJ PROJECT_PARAM.BOARD_PART} {
   set designObj $DESIGNOBJ
   set page [ced::add_page -name "Page1" -display_name "Configuration" \
     -designObject $designObj -layout vertical]
+  ced::add_param -name PERSONA -display_name "Design Persona" \
+    -parent $page -designObject $designObj -widget comboBox
+  set personaText "<i>HW_Designer: JTAG/xsdb-driven design with optional UVM simulation; no DDR or processor software.<br>Embedded_Linux: builds on the AMD EDF base (DDR, SD, UART) to boot Linux on the APU; no simulation or xsdb scripts.</i>"
+  ced::add_text -designObject $designObj -name PERSONA_HELP \
+    -tclproc $personaText -parent $page
   ced::add_param -name CXL_REV -display_name "CXL Revision" \
     -parent $page -designObject $designObj -widget comboBox
   ced::add_param -name LINK_CONFIG -display_name "Link Configuration" \
@@ -112,14 +119,26 @@ gui_updater {CXL_REV.VALUE} {LINK_CONFIG.VALUE LINK_CONFIG.ENABLEMENT} {
   }
 }
 
+# Simulation is only offered to the HW_Designer persona. For Embedded_Linux
+# "Enable Simulation" is forced unchecked and disabled; the other Simulation
+# items stay visible but are grayed out by the updater below. Changing the
+# persona resets the checkbox to unchecked. run.tcl also ignores ENABLE_SIM
+# for Embedded_Linux, so a stale value cannot leak into generation.
+gui_updater {PERSONA.VALUE} {ENABLE_SIM.VALUE ENABLE_SIM.ENABLEMENT} {
+  set ENABLE_SIM.VALUE      false
+  set ENABLE_SIM.ENABLEMENT [expr {${PERSONA.VALUE} eq "HW_Designer"}]
+}
+
 # Everything under the Simulation page is grayed out unless ENABLE_SIM is
-# checked; SIM_LIBS_PATH is further gated on SIM_LIBS_COMPILED so a user
-# can't point at a libs path until they've said the libs exist.
-gui_updater {ENABLE_SIM.VALUE SIM_LIBS_COMPILED.VALUE} \
+# checked (and the persona is HW_Designer); SIM_LIBS_PATH is further gated
+# on SIM_LIBS_COMPILED so a user can't point at a libs path until they've
+# said the libs exist.
+gui_updater {PERSONA.VALUE ENABLE_SIM.VALUE SIM_LIBS_COMPILED.VALUE} \
     {SIMULATOR.ENABLEMENT SIM_LIBS_COMPILED.ENABLEMENT SIM_LIBS_PATH.ENABLEMENT} {
-  set SIMULATOR.ENABLEMENT ${ENABLE_SIM.VALUE}
-  set SIM_LIBS_COMPILED.ENABLEMENT ${ENABLE_SIM.VALUE}
+  set sim_on [expr {${PERSONA.VALUE} eq "HW_Designer" && ${ENABLE_SIM.VALUE}}]
+  set SIMULATOR.ENABLEMENT $sim_on
+  set SIM_LIBS_COMPILED.ENABLEMENT $sim_on
   set SIM_LIBS_PATH.ENABLEMENT \
-    [expr {${ENABLE_SIM.VALUE} && ${SIM_LIBS_COMPILED.VALUE}}]
+    [expr {$sim_on && ${SIM_LIBS_COMPILED.VALUE}}]
 }
 

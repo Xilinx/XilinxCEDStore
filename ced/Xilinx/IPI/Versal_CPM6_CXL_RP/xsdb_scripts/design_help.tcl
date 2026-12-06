@@ -9,6 +9,7 @@ namespace eval design {
     discover set_clk_hz
     get_tg_base get_trig_gpio_base get_uram_base get_clk_hz
     get_ext_gpio_base get_ext_gpio_clk_hz set_ext_gpio_clk_hz
+    get_pm_base get_ecam_base get_mem_windows
     get_num_cpi get_cxl_indices
     connect
     program check_link_status
@@ -17,8 +18,10 @@ namespace eval design {
 
   array set CMD_SUMMARY {
     discover             "parse the generated .hwh once:\
-custom_axi_tg/axil_gpio4/gpio_ext_axil/uram_sdp_4Kx44 base addresses + cxl1_clk and gpio_ext clock frequencies"
+custom_axi_tg/axil_gpio4/gpio_ext_axil/axil_cxl_pm_viral/uram_sdp_4Kx44 base addresses + cxl1_clk and gpio_ext clock frequencies"
     set_clk_hz           "manually set/override the CXL clock frequency"
+    get_ecam_base        "discovered RP/EP config-space (ECAM) window base address"
+    get_mem_windows      "discovered 32-bit or 64-bit host memory windows BARs can be assigned from"
     get_tg_base          "custom_axi_tg base address for a datapath"
     get_trig_gpio_base   "axil_gpio4_0 (multi-datapath trigger GPIO) base address"
     get_uram_base        "uram_sdp_4Kx44 base address for a (cpi, interface) pair"
@@ -26,10 +29,11 @@ custom_axi_tg/axil_gpio4/gpio_ext_axil/uram_sdp_4Kx44 base addresses + cxl1_clk 
     get_ext_gpio_base    "gpio_ext_axil_0 (board LEDs/buttons/switches) base address"
     get_ext_gpio_clk_hz  "the discovered/set gpio_ext_axil_0 clock frequency in Hz"
     set_ext_gpio_clk_hz  "manually set/override the gpio_ext_axil_0 clock frequency"
+    get_pm_base          "axil_cxl_pm_viral_0 (CPM6 PM + viral) base address"
     get_num_cpi          "number of datapaths discovered"
     get_cxl_indices      "list of discovered CXL datapath indices"
     connect              "select the JTAG target (shared by every package)"
-    program              "full board bring-up: program boot.pdi/pld.pdi, toggle PERSTN, check the link"
+    program              "full board bring-up: program boot.pdi/pld.pdi, toggle PERSTN, check the link (?target? overrides TARGET_PATTERN)"
     check_link_status    "read and print CPM6 Ctrl1's link state"
     setup_mio_as_gpio    "configure a MIO pin for GPIO use"
     verify_mio           "verify a MIO-as-GPIO pin's configuration"
@@ -50,7 +54,12 @@ custom_axi_tg/axil_gpio4/gpio_ext_axil/uram_sdp_4Kx44 base addresses + cxl1_clk 
     {  - Populates: per-cpi custom_axi_tg base addresses, axil_gpio4_0's}
     {    base address, per-(cpi,iface) uram_sdp_4Kx44 base addresses, the}
     {    cxl1_clk clock frequency, and gpio_ext_axil_0's base address and}
-    {    clock frequency (its CLK_FREQ_HZ parameter).}
+    {    clock frequency (its CLK_FREQ_HZ parameter), and}
+    {    axil_cxl_pm_viral_0's base address, and the CPM6 Ctrl1 RP/EP}
+    {    config-space (ECAM) window bases (outbound regions with TARGET}
+    {    CFG_TYPE1 / CFG_TYPE0), used by ecam::, and the 32-bit/64-bit host}
+    {    memory windows (merged MEM outbound regions below / at-or-above}
+    {    4 GB) BARs are assigned from.}
     {  - Warns (doesn't error) if the clock line isn't found -- address-map}
     {    discovery must still succeed either way; call set_clk_hz manually}
     {    in that case.}
@@ -94,6 +103,37 @@ custom_axi_tg/axil_gpio4/gpio_ext_axil/uram_sdp_4Kx44 base addresses + cxl1_clk 
     {board LED/pushbutton/DIP switch block, not the trigger GPIO}
     {axil_gpio4_0 (see get_trig_gpio_base). Errors if design::discover}
     {hasn't found it.}
+  } "\n"]
+
+  set CMD_HELP(get_pm_base) [join {
+    {No args.}
+    {}
+    {Returns axil_cxl_pm_viral_0's base address (used by pm::). Errors if}
+    {design::discover hasn't found it.}
+  } "\n"]
+
+  set CMD_HELP(get_ecam_base) [join {
+    {Args: target -- "rp" or "ep".}
+    {}
+    {Returns the config-space (ECAM) window base address of CPM6 Ctrl1's}
+    {Root Port (outbound region with TARGET CFG_TYPE1) or the downstream}
+    {Endpoint (CFG_TYPE0), as read from the .hwh by design::discover.}
+    {Returns "" if design::discover hasn't run or found no such window.}
+    {ecam:: uses this automatically; every ecam:: config-space access}
+    {errors if it is empty (i.e. design::discover hasn't been run).}
+  } "\n"]
+
+  set CMD_HELP(get_mem_windows) [join {
+    {Args: bits -- 32 or 64.}
+    {}
+    {Returns the host memory windows (pools) PCIe BARs can be assigned from,}
+    {as a list of {base size}, lowest address first. They are built by}
+    {design::discover from the CPM6 Ctrl1 outbound regions whose target is}
+    {MEM: overlapping/adjacent regions are merged, and a range is "32" if}
+    {it lies entirely below 4 GB, "64" if at/above it (a range straddling}
+    {4 GB is split there). Regions whose PCIe-side target address differs}
+    {from their host address are skipped. Returns {} if there are none or}
+    {design::discover hasn't run.}
   } "\n"]
 
   set CMD_HELP(get_ext_gpio_clk_hz) [join {
@@ -147,7 +187,7 @@ custom_axi_tg/axil_gpio4/gpio_ext_axil/uram_sdp_4Kx44 base addresses + cxl1_clk 
     {      string, or}
     {    - a plain integer target index, in which case this does}
     {      `targets -set <index>` directly (no filter).}
-    {    Default: {*Versal*xc2vp*}.}
+    {    Default: design::TARGET_PATTERN ({*Versal*xc2vp*}).}
     {}
     {Notes:}
     {  - Board/hw_server-session specific: run `targets` yourself first to}
@@ -158,31 +198,45 @@ custom_axi_tg/axil_gpio4/gpio_ext_axil/uram_sdp_4Kx44 base addresses + cxl1_clk 
     {    same convention ecam::/hwtg::/perf::connect follow.}
     {  - The ONE connect command system-wide. Must be called (successfully)}
     {    before any control::/hwtg::/perf::/ecam:: register access will work.}
-    {  - Independent of design::program's own target selection}
-    {    (design::TARGET_INDEX / `targets <index>`), which is only used for}
-    {    PDI programming.}
+    {  - design::program selects its target the same way (same default,}
+    {    same optional argument), but is otherwise independent of this.}
+    {  - With several devices on the chain a pattern selects the first}
+    {    match; pass an index to pick a specific device.}
   } "\n"]
 
   set CMD_HELP(program) [join {
-    {No args.}
+    {Usage: design::program ?target_index|name_pattern?}
+    {}
+    {Optional target override for the PDI download ONLY (e.g. the PMC);}
+    {after the download the register-access steps (PERSTN toggling, link}
+    {check) always switch back to the design::TARGET_PATTERN target.}
+    {A plain integer is}
+    {used as `targets <index>`; anything else is a `targets -set -filter}
+    {{name =~ ...}` pattern. Default: design::TARGET_PATTERN}
+    {({*Versal*xc2vp*}). Use this (or `set design::TARGET_PATTERN <p>`)}
+    {when more than one device is on the JTAG chain.}
     {}
     {Programs ./boot.pdi and ./pld.pdi from the current directory}
     {(existence-checked first), toggles PERSTN both externally (to the EP,}
     {MIO 41) and internally (to the RP, via a PS_GPIO/MIO19 IRQ workaround),}
     {then checks CPM6 Ctrl1's link via check_link_status. Returns 1/0 for}
-    {link-up without raising an error on link-down. Uses}
-    {design::TARGET_INDEX (default 1, i.e. `targets 1`, "the Versal root")}
-    {for its own target selection -- board/session-specific, run `targets`}
-    {yourself if index 1 doesn't select the right target on your chain.}
+    {link-up without raising an error on link-down. Without an argument}
+    {it selects the first target matching design::TARGET_PATTERN}
+    {({*Versal*xc2vp*}) -- board/session-specific, run `targets` yourself}
+    {if that doesn't select the right target on your chain (e.g. several}
+    {devices on the JTAG chain), then pass the right index or pattern as}
+    {the argument.}
   } "\n"]
 
   set CMD_HELP(check_link_status) [join {
     {No args.}
     {}
     {Reads and prints CPM6 Ctrl1's link state (L0/speed/width), data-link-}
-    {layer state, VLSM mode, and Flit mode. Hardcoded to Ctrl1 -- this CED}
-    {never uses Ctrl0. Returns 1 if the link is up}
-    {(smlh_link_up && rdlh_link_up), 0 otherwise.}
+    {layer state, VLSM mode, PCIe Flit mode (Yes/No, from the PCIe cap's}
+    {Link Status 2 Flit Mode Status bit), and CXL Flit mode (N/A if the}
+    {CXL mc VLSM is in RESET; otherwise 256B if PCIe Flit mode, else 68B).}
+    {Hardcoded to Ctrl1 -- this CED never uses Ctrl0. Returns 1 if the link}
+    {is up (smlh_link_up && rdlh_link_up), 0 otherwise.}
   } "\n"]
 
   set CMD_HELP(setup_mio_as_gpio) [join {

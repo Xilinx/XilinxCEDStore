@@ -25,9 +25,11 @@
 # reach EP config space / Component Registers via iATU. Independent of
 # design::connect -- it's purely a board-specific target-selection step,
 # not this package's shared register-access prerequisite.
-proc ecam::connect {} {
-  targets -set -filter {name =~ "*Cortex-A72 #0*"}
-  puts "INFO: ecam connected to target [design::current_target_desc]"
+proc ecam::connect {args} {
+  chk::nargs ecam::connect $args 0 1 "?target_index|name_pattern?"
+  lassign $args target
+  set how [design::select_target $target {*Cortex-A72 #0*}]
+  puts "INFO: ecam connected to target [design::current_target_desc] (selected by $how)"
   if {[catch {rst -proc -clear-registers} err]} {
     error "APU rst -proc failed: $err"
   }
@@ -37,13 +39,22 @@ proc ecam::connect {} {
 #----------------------------------------------------------------------------
 # Target resolution / address helpers
 #----------------------------------------------------------------------------
+# ECAM window base for "rp" or "ep", from design::discover (the .hwh). There
+# is deliberately NO built-in default: an ECAM access without a discovered
+# base would hit an assumed address, so this errors until design::discover
+# has run.
 proc ecam::get_base {target} {
-  variable BASE
-  if {[info exists BASE($target)]} { return $BASE($target) }
   if {$target eq ""} {
     error "ecam target is required (expected one of: $::ecam::TARGET_NAMES)"
   }
-  error "unknown ecam target '$target' (expected one of: $::ecam::TARGET_NAMES)"
+  if {$target ni $::ecam::TARGET_NAMES} {
+    error "unknown ecam target '$target' (expected one of: $::ecam::TARGET_NAMES)"
+  }
+  set base [design::get_ecam_base $target]
+  if {$base eq ""} {
+    error "ecam $target base address is not loaded -- call design::discover <project_dir> first (it reads the RP/EP config-space windows from the .hwh)"
+  }
+  return $base
 }
 
 # Resolves the "target" argument shared by id/read_bars/walk_caps/
@@ -159,6 +170,27 @@ proc ecam::decode_bar {raw} {
   return [list $result [expr {$type == 2}]]
 }
 
+# Returns 1 if the BAR at cfg offset is implemented, 0 if it is hardwired to
+# zero. Only a BAR whose value reads 0 is ambiguous (a 32-bit
+# non-prefetchable memory BAR also reads 0 until it is programmed), so
+# read_bars calls this just for those: it is the standard all-1s sizing
+# probe, with the BAR's original value restored right away. Memory Space
+# Enable is cleared around the probe (and restored) so the device never
+# decodes the transient all-1s address.
+proc ecam::bar_implemented {target offset} {
+  set cmd  [cfg_read $target 0x4]
+  set orig [cfg_read $target $offset]
+  if {$cmd & 0x2} { cfg_write_quiet $target 0x4 [expr {$cmd & ~0x2}] }
+  set rc [catch {
+    cfg_write_quiet $target $offset 0xFFFFFFFF
+    set sized [cfg_read $target $offset]
+  } err]
+  catch {cfg_write_quiet $target $offset $orig}
+  if {$cmd & 0x2} { cfg_write_quiet $target 0x4 $cmd }
+  if {$rc} { error $err }
+  return [expr {$sized != 0}]
+}
+
 # rp (Type 1) has 2 BAR slots; ep (Type 0) has 6 -- see ecam::BAR_COUNT.
 # A 64-bit BAR consumes the following slot for its upper 32 bits, reported
 # as "Upper" rather than re-decoded as its own BAR. NOTE: a Root Port's own
@@ -190,6 +222,10 @@ proc ecam::read_bars {args} {
         continue
       }
       set raw [cfg_read $t $offset]
+      if {$raw == 0 && ![bar_implemented $t $offset]} {
+        print_cfg [cfg_tag $offset] $offset [format 0x%08X $raw] [format "BAR%d: unimplemented" $i]
+        continue
+      }
       lassign [decode_bar $raw] details is64
       print_cfg [cfg_tag $offset] $offset [format 0x%08X $raw] [format "BAR%d: %s" $i $details]
       set skip_next $is64
@@ -498,6 +534,27 @@ proc ecam::print_flexbus_status_decode {dw_val rel_off} {
 }
 
 # -- PCIe DVSEC for CXL Devices (0x0000) field decode (CXL 3.x 8.1.3) --
+# Memory_Active_Timeout (Range 1/2 Size Low [15:13]): seconds for an encoding,
+# or -1 if reserved (CXL 3.1 Sec. 8.1.3.8.2). Only meaningful when the DVSEC
+# CXL Capability's Mem_HwInit_Mode=1.
+proc ecam::mem_active_timeout_secs {enc} {
+  switch -- $enc {
+    0 { return 1 }
+    1 { return 4 }
+    2 { return 16 }
+    3 { return 64 }
+    4 { return 256 }
+    default { return -1 }
+  }
+}
+
+# "<enc> (<n> second[s])" in the same style as HDM_Count's "%d (%s)".
+proc ecam::mem_active_timeout_str {enc} {
+  set secs [mem_active_timeout_secs $enc]
+  if {$secs < 0} { return [format "%d (Reserved)" $enc] }
+  return [format "%d (%d second%s)" $enc $secs [expr {$secs == 1 ? "" : "s"}]]
+}
+
 proc ecam::print_cxl_dev_cap_decode {dw_val rel_off} {
   set sub_off [expr {$rel_off + 2}]
   set cap     [expr {($dw_val >> 16) & 0xFFFF}]
@@ -506,8 +563,10 @@ proc ecam::print_cxl_dev_cap_decode {dw_val rel_off} {
   puts [format "              0x%02X\[0\]   || Cache_Capable                    : %d" $sub_off [expr {($cap >> 0) & 1}]]
   puts [format "              0x%02X\[1\]   || IO_Capable                       : %d" $sub_off [expr {($cap >> 1) & 1}]]
   puts [format "              0x%02X\[2\]   || Mem_Capable                      : %d" $sub_off [expr {($cap >> 2) & 1}]]
+  puts [format "              0x%02X\[3\]   || Mem_HwInit_Mode                  : %d" $sub_off [expr {($cap >> 3) & 1}]]
   puts [format "              0x%02X\[5:4\] || HDM_Count                        : %d (%s)" $sub_off $hdm $hdm_str]
   puts [format "              0x%02X\[7\]   || CXL Reset Capable                : %d" $sub_off [expr {($cap >> 7) & 1}]]
+  puts [format "              0x%02X\[14\]  || Viral_Capable                    : %d" $sub_off [expr {($cap >> 14) & 1}]]
   puts [format "              0x%02X\[15\]  || PM Init Completion Reporting Cap : %d" $sub_off [expr {($cap >> 15) & 1}]]
 }
 
@@ -615,6 +674,9 @@ proc ecam::show_cxl {args} {
 
       set num_dwords          [expr {($dvsec_len + 3) / 4}]
       set hdm_count           0
+      set mem_hwinit          0
+      set range_timeout       0
+      set range_degraded      0
       set range_size_hi       0
       set range_size_hi_rel   0
       set range_size_lo_word  0
@@ -633,7 +695,10 @@ proc ecam::show_cxl {args} {
 
         set na_sfx ""
         if {$dvsec_id == 0x0000} {
-          if {$i == 2} { set hdm_count [expr {($dw_val >> 20) & 0x3}] }
+          if {$i == 2} {
+            set hdm_count  [expr {($dw_val >> 20) & 0x3}]
+            set mem_hwinit [expr {($dw_val >> 19) & 0x1}]
+          }
           if {$i >= 6 && $i <= 9} {
             if {$hdm_count == 0 || $hdm_count == 3} { set na_sfx " -- N/A" }
           }
@@ -661,6 +726,8 @@ proc ecam::show_cxl {args} {
               1 {
                 set range_info_valid   [expr {$dw_val & 1}]
                 set range_mem_active   [expr {($dw_val >> 1) & 1}]
+                set range_timeout      [expr {($dw_val >> 13) & 0x7}]
+                set range_degraded     [expr {($dw_val >> 16) & 1}]
                 set range_size_lo_word [expr {$dw_val & 0xF0000000}]
                 set range_size_lo_rel  $rel_off
               }
@@ -670,12 +737,23 @@ proc ecam::show_cxl {args} {
               }
               3 {
                 set base_lo_word [expr {$dw_val & 0xF0000000}]
-                puts [format "              0x%02X\[0\]                  || Memory_Info_Valid : %d" $range_size_lo_rel $range_info_valid]
-                puts [format "              0x%02X\[1\]                  || Memory_Active     : %d" $range_size_lo_rel $range_mem_active]
-                puts [format "              {0x%02X\[31:0\],0x%02X\[31:28\]} || Memory_Size       : 0x%08X_%08X" \
-                  $range_size_hi_rel $range_size_lo_rel $range_size_hi $range_size_lo_word]
-                puts [format "              {0x%02X\[31:0\],0x%02X\[31:28\]} || Memory_Base       : 0x%08X_%08X" \
-                  $range_base_hi_rel $rel_off $range_base_hi $base_lo_word]
+                puts [format "              0x%02X\[0\]                  || %-22s : %d" $range_size_lo_rel Memory_Info_Valid $range_info_valid]
+                puts [format "              0x%02X\[1\]                  || %-22s : %d" $range_size_lo_rel Memory_Active $range_mem_active]
+                # Memory_Active_Timeout only applies to Mem_HwInit_Mode=1
+                # devices; Memory_Active_Degraded exists from DVSEC Revision 3.
+                if {$mem_hwinit} {
+                  set timeout_str [mem_active_timeout_str $range_timeout]
+                } else {
+                  set timeout_str "N/A"
+                }
+                puts [format "              0x%02X\[15:13\]              || %-22s : %s" $range_size_lo_rel Memory_Active_Timeout $timeout_str]
+                if {$revision >= 3} {
+                  puts [format "              0x%02X\[16\]                 || %-22s : %d" $range_size_lo_rel Memory_Active_Degraded $range_degraded]
+                }
+                puts [format "              {0x%02X\[31:0\],0x%02X\[31:28\]} || %-22s : 0x%08X_%08X" \
+                  $range_size_hi_rel $range_size_lo_rel Memory_Size $range_size_hi $range_size_lo_word]
+                puts [format "              {0x%02X\[31:0\],0x%02X\[31:28\]} || %-22s : 0x%08X_%08X" \
+                  $range_base_hi_rel $rel_off Memory_Base $range_base_hi $base_lo_word]
               }
             }
           }
@@ -727,25 +805,16 @@ proc ecam::show_cxl {args} {
 # them. Must run before anything that accesses the EP's BAR-mapped memory
 # (e.g. CXL Component Registers reached via a Register Locator DVSEC block
 # -- see ecam::show_cxl).
-proc ecam::human_size {bytes} {
-  if {$bytes >= 0x40000000} {
-    return [format "%.2f GB" [expr {double($bytes) / 0x40000000}]]
-  } elseif {$bytes >= 0x100000} {
-    return [format "%.2f MB" [expr {double($bytes) / 0x100000}]]
-  } elseif {$bytes >= 0x400} {
-    return [format "%.2f KB" [expr {double($bytes) / 0x400}]]
-  } else {
-    return [format "%d B" $bytes]
-  }
-}
+proc ecam::human_size {bytes} { return [design::human_size $bytes] }
 
 # Sizes a single BAR at index bir on target. Returns {} if unimplemented,
-# else {size prefetch}. Only 64-bit Memory BARs are supported -- the host
-# MMIO windows handed out (ALLOC_BASE_LOW/HIGH) sit entirely above 4 GB, so
-# a 32-bit BAR could never be programmed with an address in either one.
-# Every implemented BAR's original value (and, for 64-bit, its upper
-# DWORD's) is restored immediately after sizing, so this never leaves a BAR
-# in its transient all-1s-probing state -- including on the error paths.
+# else {size prefetch is64}. Memory BARs only: 32-bit (consumes one slot) and
+# 64-bit (consumes the next slot as its upper DWORD) are both handled; an I/O
+# BAR is reported and skipped (returns {} like an unimplemented one), and a
+# reserved Type field is an error. Every implemented BAR's original
+# value (and, for 64-bit, its upper DWORD's) is restored immediately after
+# sizing, so this never leaves a BAR in its transient all-1s-probing state --
+# including on the error paths.
 proc ecam::size_bar {target bir} {
   set bar_off  [expr {0x10 + 4 * $bir}]
   set orig_lo  [cfg_read $target $bar_off]
@@ -764,10 +833,21 @@ proc ecam::size_bar {target bir} {
   set prefetch [expr {($sized_lo >> 3) & 0x1}]
 
   if {$space == 1} {
-    error [format "BAR%d @ cfg offset 0x%02X is an I/O BAR -- no I/O space has been allocated for EP BAR placement" $bir $bar_off]
+    # No I/O space is allocated for BAR placement and nothing in this flow
+    # uses it, so leave an I/O BAR alone (its original value was restored
+    # above) and carry on with the memory BARs.
+    puts [format "  BAR%d @ cfg offset 0x%02X : I/O BAR, skipped (no I/O space is allocated)" $bir $bar_off]
+    return {}
   }
   if {$bar_type == 0} {
-    error [format "BAR%d @ cfg offset 0x%02X is a 32-bit Memory BAR -- only 64-bit BARs are supported (the allocated window is entirely above 4 GB)" $bir $bar_off]
+    set size_mask [expr {$sized_lo & 0xFFFFFFF0}]
+    set size      [expr {(-$size_mask) & 0xFFFFFFFF}]
+    if {$size == 0 || ($size & ($size - 1)) != 0} {
+      error [format "BAR%d sizing produced a non-power-of-2 or zero size (0x%X) -- sizing failed" $bir $size]
+    }
+    puts [format "  BAR%d @ cfg offset 0x%02X : 32-bit Memory BAR%s, Size=0x%X (%s)" \
+      $bir $bar_off [expr {$prefetch ? ", Prefetchable" : ""}] $size [human_size $size]]
+    return [list $size $prefetch 0]
   }
   if {$bar_type != 2} {
     error [format "BAR%d @ cfg offset 0x%02X has reserved Type field (0x%X)" $bir $bar_off $bar_type]
@@ -792,7 +872,7 @@ proc ecam::size_bar {target bir} {
 
   puts [format "  BAR%d @ cfg offset 0x%02X : 64-bit Memory BAR%s, Size=0x%X (%s)" \
     $bir $bar_off [expr {$prefetch ? ", Prefetchable" : ""}] $size [human_size $size]]
-  return [list $size $prefetch]
+  return [list $size $prefetch 1]
 }
 
 # A config-space write with no per-write print -- used for the transient
@@ -805,8 +885,8 @@ proc ecam::cfg_write_quiet {target offset value} {
 
 # Writes the RP's Type 1 Prefetchable Memory Base/Limit registers (cfg
 # offsets 0x24/0x28/0x2C) to forward the given [base, limit] range. Both
-# registers use the 64-bit decoder encoding (capability field = 1), since
-# the EP BAR windows sit entirely above 4 GB.
+# registers use the 64-bit decoder encoding (capability field = 1), so the
+# range may be anywhere in the address space.
 proc ecam::set_prefetch_window {base limit} {
   set base_lo  [expr {(($base  >> 16) & 0xFFF0) | 0x1}]
   set limit_lo [expr {(($limit >> 16) & 0xFFF0) | 0x1}]
@@ -822,6 +902,38 @@ proc ecam::set_prefetch_window {base limit} {
   control::wr32 [get_cfg_addr rp 0x2C] $reg_2c
 }
 
+# Disables the RP's prefetchable window (base > limit) so nothing is
+# forwarded through it.
+proc ecam::disable_prefetch_window {} {
+  print_cfg WRITE 0x24 0x0001FFF1 "Prefetchable Mem Base/Limit : window disabled"
+  control::wr32 [get_cfg_addr rp 0x24] 0x0001FFF1
+  print_cfg WRITE 0x28 0x00000000 "Prefetchable Base Upper 32"
+  control::wr32 [get_cfg_addr rp 0x28] 0x0
+  print_cfg WRITE 0x2C 0x00000000 "Prefetchable Limit Upper 32"
+  control::wr32 [get_cfg_addr rp 0x2C] 0x0
+}
+
+# Writes the RP's Type 1 (non-prefetchable) Memory Base/Limit register (cfg
+# offset 0x20): 32-bit addresses only, 1 MB granularity -- base/limit are
+# the top 12 bits of the address ([31:20]); the window covers
+# [base & ~0xFFFFF, limit | 0xFFFFF]. Every memory BAR that is not a
+# 64-bit prefetchable one must sit in a window below 4 GB that this register
+# forwards.
+proc ecam::set_nonprefetch_window {base limit} {
+  if {($base >> 32) != 0 || ($limit >> 32) != 0} {
+    error [format "non-prefetchable window 0x%X-0x%X is not below 4 GB" $base $limit]
+  }
+  set reg_20 [expr {((($limit >> 16) & 0xFFF0) << 16) | (($base >> 16) & 0xFFF0)}]
+  print_cfg WRITE 0x20 [format 0x%08X $reg_20] [format "Memory Base/Limit : Base=0x%08X, Limit=0x%08X" $base $limit]
+  control::wr32 [get_cfg_addr rp 0x20] $reg_20
+}
+
+# Disables the RP's non-prefetchable memory window (base > limit).
+proc ecam::disable_nonprefetch_window {} {
+  print_cfg WRITE 0x20 0x0000FFF0 "Memory Base/Limit : window disabled"
+  control::wr32 [get_cfg_addr rp 0x20] 0x0000FFF0
+}
+
 # Sets the Memory Space Enable bit (Command register, cfg offset 0x4, bit
 # 1) on both the EP and the RP, now that the EP's BARs hold valid addresses
 # the RP is set up to forward.
@@ -834,22 +946,113 @@ proc ecam::set_mse {} {
   }
 }
 
+# Tries to place every BAR in bars ({bir size prefetch is64} entries, placed
+# in the order given -- callers pass them largest-first to minimise padding)
+# in the window {base size}, each naturally aligned to its own size (a BAR's
+# low address bits below its size are hardwired to 0, so anything less than
+# natural alignment can't be programmed anyway). Returns {{bir addr size is64}
+# ...}, or {} if they don't all fit (including alignment padding).
+proc ecam::try_place_bars {bars window} {
+  lassign $window base size
+  set limit  [expr {$base + $size}]
+  set cursor $base
+  set placed {}
+  foreach entry $bars {
+    lassign $entry bir bsize prefetch is64
+    set aligned [expr {($cursor + $bsize - 1) & ~($bsize - 1)}]
+    if {($aligned + $bsize) > $limit} { return {} }
+    lappend placed [list $bir $aligned $bsize $is64]
+    set cursor [expr {$aligned + $bsize}]
+  }
+  return $placed
+}
+
+# First (lowest-addressed) window in windows that holds all of bars; returns
+# {window_index placed} or {} if none does.
+proc ecam::first_fit {bars windows} {
+  set idx 0
+  foreach w $windows {
+    set placed [try_place_bars $bars $w]
+    if {[llength $placed]} { return [list $idx $placed] }
+    incr idx
+  }
+  return {}
+}
+
+# Decides where every BAR goes. Returns a list of groups, each
+# {kind placed}, kind being "nonpref" (forwarded by the RP's 32-bit
+# non-prefetchable window, so the BARs must sit below 4 GB) or "pref"
+# (forwarded by the 64-bit prefetchable window). The rules, from how a PCI
+# bridge forwards memory:
+#   - a 64-bit prefetchable BAR can use either window;
+#   - every other memory BAR (32-bit, or non-prefetchable) must use the
+#     non-prefetchable window, i.e. a window below 4 GB.
+# Windows are kept in ONE group whenever possible: if there are no BARs that
+# need the low window, everything goes into one 64-bit window; if there are,
+# and everything also fits in a single 32-bit window, everything goes there;
+# only otherwise are the low-only BARs and the 64-bit prefetchable ones
+# split between a 32-bit and a 64-bit window.
+proc ecam::plan_bars {bar_list w32 w64} {
+  set sorted [lsort -decreasing -integer -index 1 $bar_list]
+  set low {}
+  set pref64 {}
+  foreach b $sorted {
+    lassign $b bir size prefetch is64
+    if {$is64 && $prefetch} { lappend pref64 $b } else { lappend low $b }
+  }
+
+  if {[llength $low] == 0} {
+    set fit [first_fit $pref64 $w64]
+    if {[llength $fit]} { return [list [list pref [lindex $fit 1]]] }
+    set fit [first_fit $pref64 $w32]
+    if {[llength $fit]} { return [list [list nonpref [lindex $fit 1]]] }
+    error "the EP's 64-bit prefetchable BARs do not fit in any single memory window -- cannot place these BARs"
+  }
+
+  if {[llength $w32] == 0} {
+    error "the EP has BAR(s) that need a window below 4 GB (32-bit or non-prefetchable), but this design has no 32-bit memory window"
+  }
+  set fit [first_fit $sorted $w32]
+  if {[llength $fit]} { return [list [list nonpref [lindex $fit 1]]] }
+
+  set fit_low [first_fit $low $w32]
+  if {![llength $fit_low]} {
+    error "the EP's 32-bit/non-prefetchable BARs do not fit in any single 32-bit memory window -- cannot place these BARs"
+  }
+  set groups [list [list nonpref [lindex $fit_low 1]]]
+  if {[llength $pref64]} {
+    set fit_hi [first_fit $pref64 $w64]
+    if {![llength $fit_hi]} {
+      error "the EP's 64-bit prefetchable BARs do not fit in any single 64-bit memory window -- cannot place these BARs"
+    }
+    lappend groups [list pref [lindex $fit_hi 1]]
+  }
+  return $groups
+}
+
 proc ecam::setup_ep_bars {} {
-  variable ALLOC_BASE_LOW
-  variable ALLOC_SIZE_LOW
-  variable ALLOC_BASE_HIGH
-  variable ALLOC_SIZE_HIGH
   require_present ep
 
-  puts [format "Low  window: 0x%016X - 0x%016X (%s)" \
-    $ALLOC_BASE_LOW [expr {$ALLOC_BASE_LOW + $ALLOC_SIZE_LOW - 1}] [human_size $ALLOC_SIZE_LOW]]
-  puts [format "High window: 0x%016X - 0x%016X (%s, fallback only)" \
-    $ALLOC_BASE_HIGH [expr {$ALLOC_BASE_HIGH + $ALLOC_SIZE_HIGH - 1}] [human_size $ALLOC_SIZE_HIGH]]
+  # The pools BARs are assigned from: the host memory windows
+  # design::discover built from the .hwh.
+  set w32 [design::get_mem_windows 32]
+  set w64 [design::get_mem_windows 64]
+  if {[llength $w32] == 0 && [llength $w64] == 0} {
+    error "no memory window is loaded -- call design::discover <project_dir> first (it builds the BAR windows from the .hwh), or this design has none"
+  }
+  foreach {label wins} [list 32-bit $w32 64-bit $w64] {
+    set widx 0
+    foreach w $wins {
+      lassign $w wbase wsize
+      puts [format "%s window %d: 0x%016X - 0x%016X (%s)" $label $widx $wbase [expr {$wbase + $wsize - 1}] [human_size $wsize]]
+      incr widx
+    }
+  }
 
-  # Pass 1: discover and size every BAR. An implemented (always 64-bit)
-  # BAR consumes its own slot plus the next one (its upper DWORD), so the
-  # index advances by 2; an unimplemented slot only advances by 1, in case
-  # a later BAR is used independently.
+  # Pass 1: discover and size every BAR. A 64-bit BAR consumes its own slot
+  # plus the next one (its upper DWORD), so the index advances by 2; a
+  # 32-bit BAR advances by 1, and so does an unimplemented slot (a later BAR
+  # may be used independently).
   puts ""
   set bar_list {}
   set total_size 0
@@ -860,68 +1063,59 @@ proc ecam::setup_ep_bars {} {
       incr bir
       continue
     }
-    lassign $result size prefetch
-    lappend bar_list [list $bir $size $prefetch]
+    lassign $result size prefetch is64
+    lappend bar_list [list $bir $size $prefetch $is64]
     incr total_size $size
-    incr bir 2
+    incr bir [expr {$is64 ? 2 : 1}]
   }
 
   puts ""
   puts [format "Total BAR footprint (before alignment padding) = 0x%X (%s) across %d BAR(s)" \
     $total_size [human_size $total_size] [llength $bar_list]]
 
-  # Pick the window to place every BAR in (never split across the two):
-  # prefer the low window, falling back to the high one only if the
-  # footprint doesn't fit in the low one.
-  if {$total_size <= $ALLOC_SIZE_LOW} {
-    set alloc_base $ALLOC_BASE_LOW
-    set alloc_size $ALLOC_SIZE_LOW
-    puts [format "Footprint fits in the low window -- placing EP memory at 0x%016X" $alloc_base]
-  } else {
-    set alloc_base $ALLOC_BASE_HIGH
-    set alloc_size $ALLOC_SIZE_HIGH
-    puts [format "Footprint exceeds the low window -- placing EP memory at 0x%016X" $alloc_base]
-  }
-  set alloc_limit [expr {$alloc_base + $alloc_size}]
-
-  if {$total_size > $alloc_size} {
-    error [format "sum of all EP BAR sizes (0x%X, %s) exceeds the allocated window size (0x%X, %s) -- cannot place these BARs" \
-      $total_size [human_size $total_size] $alloc_size [human_size $alloc_size]]
-  }
-
-  # Pass 2: assign addresses incrementally, each BAR naturally aligned to
-  # its own size (a BAR's low address bits below its size are hardwired to
-  # 0, so anything less than natural alignment can't be programmed anyway).
+  # Pass 2: decide placement (see ecam::plan_bars), then program the BARs.
+  set groups [plan_bars $bar_list $w32 $w64]
   puts ""
-  set cursor $alloc_base
-  foreach entry $bar_list {
-    lassign $entry bir size prefetch
-
-    set aligned [expr {($cursor + $size - 1) & ~($size - 1)}]
-    if {($aligned + $size) > $alloc_limit} {
-      error [format "BAR%d (Size=0x%X) does not fit in the allocated window after alignment padding -- next aligned address 0x%016X + Size exceeds limit 0x%016X" \
-        $bir $size $aligned $alloc_limit]
+  set nonpref_lo ""
+  set nonpref_hi ""
+  set pref_lo ""
+  set pref_hi ""
+  set n_assigned 0
+  foreach g $groups {
+    lassign $g kind placed
+    set lo [lindex $placed 0 1]
+    set hi $lo
+    foreach p $placed {
+      lassign $p bir addr size is64
+      set bar_off [expr {0x10 + 4 * $bir}]
+      print_cfg WRITE $bar_off [format 0x%08X [expr {$addr & 0xFFFFFFFF}]] [format "BAR%d Low" $bir]
+      control::wr32 [get_cfg_addr ep $bar_off] [expr {$addr & 0xFFFFFFFF}]
+      if {$is64} {
+        set bar_hi_off [expr {$bar_off + 4}]
+        set assign_hi  [expr {($addr >> 32) & 0xFFFFFFFF}]
+        print_cfg WRITE $bar_hi_off [format 0x%08X $assign_hi] [format "BAR%d High : Base=0x%016X" $bir $addr]
+        control::wr32 [get_cfg_addr ep $bar_hi_off] $assign_hi
+      }
+      if {$addr < $lo} { set lo $addr }
+      if {$addr + $size > $hi} { set hi [expr {$addr + $size}] }
+      incr n_assigned
     }
-
-    set bar_off    [expr {0x10 + 4 * $bir}]
-    set bar_hi_off [expr {$bar_off + 4}]
-    set assign_lo  [expr {$aligned & 0xFFFFFFFF}]
-    set assign_hi  [expr {($aligned >> 32) & 0xFFFFFFFF}]
-
-    print_cfg WRITE $bar_off [format 0x%08X $assign_lo] [format "BAR%d Low" $bir]
-    control::wr32 [get_cfg_addr ep $bar_off] $assign_lo
-    print_cfg WRITE $bar_hi_off [format 0x%08X $assign_hi] [format "BAR%d High : Base=0x%016X" $bir $aligned]
-    control::wr32 [get_cfg_addr ep $bar_hi_off] $assign_hi
-
-    set cursor [expr {$aligned + $size}]
+    if {$kind eq "nonpref"} { set nonpref_lo $lo; set nonpref_hi $hi } else { set pref_lo $lo; set pref_hi $hi }
   }
 
-  # Program the RP's prefetchable memory window to cover every assigned BAR.
+  # Program the RP's two memory windows to cover exactly the BARs placed in
+  # each (1 MB granularity), and disable the one that isn't used.
   puts ""
-  set pf_base  [expr {$alloc_base & ~0xFFFFF}]
-  set pf_limit [expr {($cursor - 1) | 0xFFFFF}]
-  puts [format "RP prefetchable window (1MB-aligned): 0x%016X - 0x%016X" $pf_base $pf_limit]
-  set_prefetch_window $pf_base $pf_limit
+  if {$nonpref_lo ne ""} {
+    set_nonprefetch_window [expr {$nonpref_lo & ~0xFFFFF}] [expr {($nonpref_hi - 1) | 0xFFFFF}]
+  } else {
+    disable_nonprefetch_window
+  }
+  if {$pref_lo ne ""} {
+    set_prefetch_window [expr {$pref_lo & ~0xFFFFF}] [expr {($pref_hi - 1) | 0xFFFFF}]
+  } else {
+    disable_prefetch_window
+  }
 
   # Seat Mem Space Enable now that the BARs hold valid addresses.
   puts ""
@@ -931,8 +1125,7 @@ proc ecam::setup_ep_bars {} {
   set EP_BARS_SETUP 1
 
   puts ""
-  puts [format "DONE: %d BAR(s) assigned. Next free address = 0x%016X (window ends at 0x%016X)" \
-    [llength $bar_list] $cursor $alloc_limit]
+  puts [format "DONE: %d BAR(s) assigned in %d window(s)." $n_assigned [llength $groups]]
   return
 }
 

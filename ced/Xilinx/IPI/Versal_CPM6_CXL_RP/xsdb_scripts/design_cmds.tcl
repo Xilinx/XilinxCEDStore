@@ -268,12 +268,13 @@ proc design::check_link_status {} {
   set ms0 [mrd -force -value [expr {$base_addr(pcie_core) + 0x688}]]  ;# MISC_STAT0
   set lcs [mrd -force -value [expr {$base_addr(pcie_core) + 0x1010}]] ;# LTSSM_CS
   set lst [mrd -force -value [expr {$base_addr(pf0_cap)   + 0x80}]]   ;# PF0 Link Ctrl/Status
+  set ls2 [mrd -force -value [expr {$base_addr(pf0_cap)   + 0xA0}]]   ;# PF0 Link Ctrl2/Status2
 
   set smlh_link_up [expr {($ms0 >> 20) & 0x1}]
   set rdlh_link_up [expr {($ms0 >> 11) & 0x1}]
   set vlsm_mc      [expr {($ms0 >> 16) & 0xF}]
   set vlsm_io      [expr {($ms0 >> 12) & 0xF}]
-  set cxl_68b_vh   [expr {($ms0 >> 25) & 0x1}]
+  set pcie_flit    [expr {($ls2 >> 26) & 0x1}]  ;# Link Status 2[10]
   set ltssm_state  [expr {($lcs >>  3) & 0x3F}]
   set nego_width   [expr {($lst >> 20) & 0x3F}]
   set link_speed   [expr {($lst >> 16) & 0xF}]
@@ -297,7 +298,16 @@ proc design::check_link_status {} {
   }
 
   if {$rdlh_link_up} { set dll_str "UP" } else { set dll_str "DOWN" }
-  if {$cxl_68b_vh}   { set flit_str "68B Flit" } else { set flit_str "256B Flit" }
+  if {$pcie_flit} { set pcie_flit_str "Yes" } else { set pcie_flit_str "No" }
+  # CXL flit size follows the PCIe flit mode (non-Flit: 68B, Flit: 256B);
+  # it is only meaningful once the CXL multi-channel VLSM has left RESET.
+  if {$vlsm_mc == 0} {
+    set cxl_flit_str "N/A"
+  } elseif {$pcie_flit} {
+    set cxl_flit_str "256B Flit"
+  } else {
+    set cxl_flit_str "68B Flit"
+  }
 
   puts "\[design:INFO\] Ctrlr1:"
   puts "\[design:INFO\]   Link state       : $ltssm_str"
@@ -305,7 +315,8 @@ proc design::check_link_status {} {
   if {$ltssm_state == 0x11} {
     puts "\[design:INFO\]   Data link layer  : $dll_str (rdlh_link_up=$rdlh_link_up)"
     puts "\[design:INFO\]   VLSM mc/io       : mc=$vlsm_mc_str, io=$vlsm_io_str"
-    puts "\[design:INFO\]   Flit mode        : $flit_str"
+    puts "\[design:INFO\]   PCIe Flit mode   : $pcie_flit_str"
+    puts "\[design:INFO\]   CXL Flit mode    : $cxl_flit_str"
   }
 
   return [expr {$smlh_link_up && $rdlh_link_up}]
@@ -314,34 +325,55 @@ proc design::check_link_status {} {
 #-----------------------------------------------------------------------------
 # Full bring-up: program boot.pdi + pld.pdi (cwd), toggle PERSTN externally
 # (to the EP, MIO 41) and internally (to the RP, MIO 19 workaround), then
-# check the CPM6 Ctrl1 link -- up to 3 attempts, exiting as soon as 
+# check the CPM6 Ctrl1 link -- up to 5 attempts, exiting as soon as 
 # check_link_status reports link-up (rdlh_link_up only asserts once
 # the LTSSM has reached and stabilized in L0, so this is equivalent to
-# polling for L0 directly). Returns the link-up boolean from the last
-# attempt; does NOT raise an error on link-down so the caller can decide
-# how to react.
+# polling for L0 directly). The optional argument overrides the target used
+# for the PDI download when the JTAG chain has more than one device (default
+# design::TARGET_PATTERN). After the download, the register-access steps
+# (PERSTN, link check) always run on the design::TARGET_PATTERN target. 
+# Returns the link-up boolean from the last attempt; does NOT raise an error 
+# on link-down so the caller can decide how to react.
 #-----------------------------------------------------------------------------
-proc design::program {} {
-  variable TARGET_INDEX
+proc design::program {args} {
+  variable TARGET_PATTERN
+  variable DISCOVERED
+  chk::nargs design::program $args 0 1 "?target_index|name_pattern?"
+  lassign $args target
+  # Fail before touching the hardware: everything after programming (link
+  # check, ecam::, hwtg::, perf::) relies on the discovered address map.
+  if {!$DISCOVERED} {
+    error "design::program: design::discover has not been run -- run it (from the project root) before programming the PDI"
+  }
   foreach p {./boot.pdi ./pld.pdi} {
     if {![file exists $p]} {
       error "PDI not found: $p (relative to xsdb's current working directory, not this script's location -- check [pwd])"
     }
   }
 
-  targets $TARGET_INDEX
-  puts "INFO: selected target $TARGET_INDEX"
-  puts "Programming the device..."
+  # Target for the PDI download: the optional argument (integer index or
+  # `targets -filter` name pattern), else design::TARGET_PATTERN.
+  set how [select_target $target $TARGET_PATTERN]
+  puts "INFO: selected target [current_target_desc] (selected by $how)"
+  puts "Programming the boot.pdi for the device..."
   device program ./boot.pdi
+  puts "Programming the pld.pdi for the device..."
   device program ./pld.pdi
   after 100
+
+  # The target chosen above only has to support `device program` (it may be
+  # e.g. the PMC). Everything below is register access (mrd/mwr), which needs
+  # the Versal device target, so always switch back to it here. With several
+  # Versals on the chain the pattern selects the first match.
+  select_target "" $TARGET_PATTERN
+  puts "INFO: register access target [current_target_desc]"
 
   puts "Assert PERSTN externally on PMC_MIO41 (to EP)..."
   drive_mio 41 lo
 
   puts "Toggle PERSTN internally to initialize RP on PS_MIO19..."
   ############################################################
-  # Drive dedicated external PERST pin that ties to PS IRQ
+  # Drive dedicated PERST pin that ties to PS IRQ
   # Note: this is actually an input on the VPK360, but we can
   #       still drive it so that we can trigger internal IRQ.
   #       even when we configure it as an output in Vivado, the
@@ -362,11 +394,12 @@ proc design::program {} {
   after 100
 
   set link_up 0
-  for {set attempt 1} {$attempt <= 3} {incr attempt} {
-    puts "Check if the link is up... (attempt $attempt/3)"
+  set max_attempt 5
+  for {set attempt 1} {$attempt <= $max_attempt} {incr attempt} {
+    puts "Check if the link is up... (attempt $attempt/$max_attempt)"
     set link_up [check_link_status]
     if {$link_up} { break }
-    if {$attempt < 3} { after 50 }
+    if {$attempt < $max_attempt} { after 50 }
   }
   return $link_up
 }

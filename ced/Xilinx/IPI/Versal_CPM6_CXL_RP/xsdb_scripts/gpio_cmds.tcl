@@ -1,9 +1,12 @@
 # gpio_cmds.tcl
 #
-# Controls the external GPIO block (gpio_ext_axil_0): 8 LEDs with static,
-# blink and PWM modes, 4 debounced pushbuttons, 4 debounced DIP switches,
-# programmable edge-event status for the inputs, and a soft reset. Every
-# argument is validated before any register access.
+# Controls the external GPIO block (gpio_ext_axil_0): 4 register-controlled
+# LEDs (0..3) with static, blink, PWM and breath modes, 5 debounced
+# pushbuttons, 4 debounced DIP switches, programmable edge-event status for
+# the inputs, and a soft reset. LEDs 4..7 are driven purely by hardware
+# (each press of pushbutton 4 steps them ON -> OFF -> BLINK -> BREATH). They
+# can be read back (led_status) but not controlled from here. Every argument
+# is validated before any register access.
 
 #----------------------------------------------------------------------------
 # DPC xsdb target connect
@@ -11,9 +14,11 @@
 # Selects the DPC (PMC Debug Packet Controller) xsdb target, printing which
 # target got assigned. Independent of design::connect -- it's purely a
 # board-specific target-selection step.
-proc gpio::connect {} {
-  targets -set -filter {name =~ "*DPC*"}
-  puts "INFO: gpio connected to target [design::current_target_desc]"
+proc gpio::connect {args} {
+  chk::nargs gpio::connect $args 0 1 "?target_index|name_pattern?"
+  lassign $args target
+  set how [design::select_target $target {*DPC*}]
+  puts "INFO: gpio connected to target [design::current_target_desc] (selected by $how)"
 }
 
 #----------------------------------------------------------------------------
@@ -105,14 +110,41 @@ proc gpio::dump {args} {
 #----------------------------------------------------------------------------
 # LEDs
 #----------------------------------------------------------------------------
-# LED_VAL is the LED value in static mode, and the enable in blink/PWM modes.
+# Prints the enable and mode of all 8 LEDs. For LEDs 4..7 (hardware
+# controlled, read-only) this is the state set by pushbutton 4: ON = static
+# enabled, OFF = static disabled. LED_CNT is shown for the writable LEDs.
+proc gpio::led_status {args} {
+  variable REG_LED_VAL
+  variable REG_LED_MODE
+  variable REG_LED_CNT0
+  variable NUM_LEDS
+  variable NUM_ALL_LEDS
+  variable MODE_NAME
+  chk::nargs gpio::led_status $args 0 0 ""
+  set val  [rd $REG_LED_VAL]
+  set mode [rd $REG_LED_MODE]
+  puts [format "  %-3s  %-6s  %-7s  %s" LED enable mode control]
+  for {set i 0} {$i < $NUM_ALL_LEDS} {incr i} {
+    set en [expr {($val >> $i) & 1}]
+    set m  $MODE_NAME([expr {($mode >> (4 * $i)) & 3}])
+    if {$i < $NUM_LEDS} {
+      set ctl [format "register (LED_CNT%d = 0x%X)" $i [rd [expr {$REG_LED_CNT0 + 4 * $i}]]]
+    } else {
+      set ctl "hardware (pushbutton 4)"
+    }
+    puts [format "  %-3d  %-6d  %-7s  %s" $i $en $m $ctl]
+  }
+}
+
+# LED_VAL is the LED value in static mode, and the enable in blink/PWM/breath
+# modes. Only LEDs 0..3 are register controlled.
 proc gpio::led_write {args} {
   variable REG_LED_VAL
   chk::nargs gpio::led_write $args 1 1 value
   lassign $args value
-  set value [chk::int gpio::led_write value $value 0 0xFF]
+  set value [chk::int gpio::led_write value $value 0 0xF]
   wr $REG_LED_VAL $value
-  puts [format "INFO: LED_VAL = 0x%02X" $value]
+  puts [format "INFO: LED_VAL = 0x%X" $value]
 }
 
 proc gpio::led_set {args} {
@@ -130,7 +162,7 @@ proc gpio::led_mode {args} {
   variable REG_LED_MODE
   variable NUM_LEDS
   variable MODE_CODE
-  chk::nargs gpio::led_mode $args 2 2 "led static|blink|pwm"
+  chk::nargs gpio::led_mode $args 2 2 "led static|blink|pwm|breath"
   lassign $args led mode
   set led [chk::int gpio::led_mode led $led 0 [expr {$NUM_LEDS - 1}]]
   chk::oneof gpio::led_mode mode $mode [lsort [array names MODE_CODE]]
@@ -204,6 +236,18 @@ proc gpio::led_pwm {args} {
   puts "INFO: LED $led PWM duty $duty%"
 }
 
+# Switches the LED to breath mode, then enables it. The ramp rate is fixed in
+# hardware (BREATH_MS parameter).
+proc gpio::led_breath {args} {
+  variable NUM_LEDS
+  chk::nargs gpio::led_breath $args 1 1 led
+  lassign $args led
+  set led [chk::int gpio::led_breath led $led 0 [expr {$NUM_LEDS - 1}]]
+  led_mode $led breath
+  led_set $led on
+  puts "INFO: LED $led breathing"
+}
+
 # All LEDs off and static
 proc gpio::led_off {args} {
   variable REG_LED_VAL
@@ -211,7 +255,7 @@ proc gpio::led_off {args} {
   chk::nargs gpio::led_off $args 0 0 ""
   wr $REG_LED_VAL 0
   wr $REG_LED_MODE 0
-  puts "INFO: all LEDs off and static"
+  puts "INFO: LEDs 0..3 off and static"
 }
 
 #----------------------------------------------------------------------------
@@ -220,7 +264,7 @@ proc gpio::led_off {args} {
 proc gpio::btn {args} {
   variable REG_BTN
   chk::nargs gpio::btn $args 0 0 ""
-  return [expr {[rd $REG_BTN] & 0xF}]
+  return [expr {[rd $REG_BTN] & 0x1F}]
 }
 
 proc gpio::sw {args} {
@@ -235,37 +279,40 @@ proc gpio::read {args} {
   variable REG_SW
   variable IRQ_STATUS
   chk::nargs gpio::read $args 0 0 ""
-  set btn [expr {[rd $REG_BTN] & 0xF}]
+  set btn [expr {[rd $REG_BTN] & 0x1F}]
   set sw  [expr {[rd $REG_SW]  & 0xF}]
-  set bst [expr {[rd $IRQ_STATUS(btn)] & 0xF}]
+  set bst [expr {[rd $IRQ_STATUS(btn)] & 0x1F}]
   set sst [expr {[rd $IRQ_STATUS(sw)]  & 0xF}]
-  puts [format "BTN = 0x%X (%s)  event status = 0x%X" $btn [bin4 $btn] $bst]
-  puts [format "SW  = 0x%X (%s)  event status = 0x%X" $sw  [bin4 $sw]  $sst]
+  puts [format "BTN = 0x%02X (%s)  event status = 0x%02X" $btn [bin $btn 5] $bst]
+  puts [format "SW  = 0x%X (%s)  event status = 0x%X" $sw  [bin $sw 4]  $sst]
 }
 
-proc gpio::bin4 {v} {
+# Binary string of the low n bits of v, MSB first
+proc gpio::bin {v n} {
   set s ""
-  for {set b 3} {$b >= 0} {incr b -1} { append s [expr {($v >> $b) & 1}] }
+  for {set b [expr {$n - 1}]} {$b >= 0} {incr b -1} { append s [expr {($v >> $b) & 1}] }
   return $s
 }
 
 #----------------------------------------------------------------------------
 # Input events
 #----------------------------------------------------------------------------
-# edges is one keyword applied to all 4 inputs, or a list of 4 keywords (one
-# per input, input 0 first). Returns a list of 4 edge codes.
-proc gpio::edge_codes {caller edges} {
+# edges is one keyword applied to all inputs of the group, or a list of one
+# keyword per input (input 0 first; 5 for btn, 4 for sw). Returns a list of
+# edge codes.
+proc gpio::edge_codes {caller grp edges} {
   variable EDGE_CODE
   variable NUM_IN
+  set num $NUM_IN($grp)
   set choices [lsort [array names EDGE_CODE]]
   set n [llength $edges]
   if {$n == 0} {
-    error "$caller: edges is required -- valid: one of [join $choices {, }], or a list of $NUM_IN of them"
+    error "$caller: edges is required -- valid: one of [join $choices {, }], or a list of $num of them"
   }
-  if {$n != 1 && $n != $NUM_IN} {
-    error "$caller: edges '$edges' has $n element(s) -- expected one keyword (applies to all inputs) or a list of $NUM_IN (one per input)"
+  if {$n != 1 && $n != $num} {
+    error "$caller: edges '$edges' has $n element(s) -- expected one keyword (applies to all inputs) or a list of $num (one per $grp input)"
   }
-  if {$n == 1} { set edges [lrepeat $NUM_IN [lindex $edges 0]] }
+  if {$n == 1} { set edges [lrepeat $num [lindex $edges 0]] }
   set codes {}
   foreach e $edges {
     chk::oneof $caller edge $e $choices
@@ -279,12 +326,14 @@ proc gpio::edge_codes {caller edges} {
 proc gpio::irq_config {args} {
   variable IRQ_EDGE
   variable IRQ_ENABLE
+  variable NUM_IN
   chk::nargs gpio::irq_config $args 2 3 "btn|sw edges ?enable_mask?"
   lassign $args grp edges enable
   chk::oneof gpio::irq_config grp $grp {btn sw}
-  set codes [edge_codes gpio::irq_config $edges]
+  set codes [edge_codes gpio::irq_config $grp $edges]
   if {$enable ne ""} {
-    set enable [chk::int gpio::irq_config enable_mask $enable 0 0xF]
+    set enable [chk::int gpio::irq_config enable_mask $enable 0 \
+      [expr {(1 << $NUM_IN($grp)) - 1}]]
   }
 
   set val 0
@@ -292,26 +341,29 @@ proc gpio::irq_config {args} {
   foreach c $codes { set val [expr {$val | ($c << (2 * $i))}]; incr i }
   wr $IRQ_EDGE($grp) $val
   if {$enable ne ""} { wr $IRQ_ENABLE($grp) $enable }
-  puts [format "INFO: $grp edge control = 0x%02X%s" $val \
+  puts [format "INFO: $grp edge control = 0x%03X%s" $val \
     [expr {$enable ne "" ? [format ", interrupt enable = 0x%X" $enable] : ""}]]
 }
 
 # Returns the sticky event status bits (does not clear them)
 proc gpio::irq_status {args} {
   variable IRQ_STATUS
+  variable NUM_IN
   chk::nargs gpio::irq_status $args 1 1 "btn|sw"
   lassign $args grp
   chk::oneof gpio::irq_status grp $grp {btn sw}
-  return [expr {[rd $IRQ_STATUS($grp)] & 0xF}]
+  return [expr {[rd $IRQ_STATUS($grp)] & ((1 << $NUM_IN($grp)) - 1)}]
 }
 
 # The status register is write-1-to-clear
 proc gpio::irq_clear {args} {
   variable IRQ_STATUS
+  variable NUM_IN
   chk::nargs gpio::irq_clear $args 2 2 "btn|sw mask"
   lassign $args grp mask
   chk::oneof gpio::irq_clear grp $grp {btn sw}
-  set mask [chk::int gpio::irq_clear mask $mask 0 0xF]
+  set mask [chk::int gpio::irq_clear mask $mask 0 \
+    [expr {(1 << $NUM_IN($grp)) - 1}]]
   wr $IRQ_STATUS($grp) $mask
   puts [format "INFO: cleared $grp event status bits 0x%X" $mask]
 }
@@ -319,8 +371,9 @@ proc gpio::irq_clear {args} {
 #----------------------------------------------------------------------------
 # Soft reset
 #----------------------------------------------------------------------------
-# Resets the block's registers, LED/blink/PWM state, and debouncers (not the
-# AXI interface logic). Independent of RST_PL bit 2.
+# Resets the block's registers, LED/blink/PWM state, the pushbutton LED
+# sequence (LEDs 7:4 return to ON), and debouncers (not the AXI interface
+# logic). Independent of RST_PL bit 0.
 proc gpio::soft_reset {args} {
   variable REG_SOFT_RESET
   chk::nargs gpio::soft_reset $args 0 0 ""
