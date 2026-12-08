@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // bind.qdma_boundary_probe.sv -- diagnostic-only bind covering the FULL
 // interface boundary of the cpm6_qdma IP core (module type
 // cpm6_qdma_v1_0_<rev>_top_wrapper, the "cpm6_qdma_0" BD cell's actual type;
@@ -71,7 +88,7 @@ module qdma_boundary_probe (
     input  wire          s_axi_reg_rvalid,
     input  wire          s_axi_reg_ruser,
 
-    //axi4_intf.S s_axi_mem
+    //s_axi_mem
     input  wire [63:0]   s_axi_mem_araddr,
     input  wire [1:0]    s_axi_mem_arburst,
     input  wire [3:0]    s_axi_mem_arcache,
@@ -119,7 +136,7 @@ module qdma_boundary_probe (
     input  wire          s_axi_mem_rvalid,
     input  wire          s_axi_mem_ruser,
 
-    //Interface to HDMA -- axi4_intf.M m_axil_dbi (the DBI doorbell/context path)
+    //m_axil_dbi (DBI doorbell/context path)
     input  wire [31:0]   m_axil_dbi_araddr,
     input  wire [2:0]    m_axil_dbi_arprot,
     input  wire [15:0]   m_axil_dbi_aruser,
@@ -172,7 +189,7 @@ module qdma_boundary_probe (
     input  wire [10:0]   dsc_crdt_in_qid,
     input  wire [15:0]   dsc_crdt_in_crdt,
 
-    // (hdma_irq / dma_irq: not probed here, so the bind does not depend on the IP port name)
+    // (The DMA interrupt output is not probed here.)
 
     // pcie_msix master interface (gated by MSIX_EN)
     input  wire          msix_req,

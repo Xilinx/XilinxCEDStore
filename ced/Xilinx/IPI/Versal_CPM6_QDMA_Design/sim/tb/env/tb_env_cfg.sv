@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class tb_env_cfg extends uvm_object;
 
   `uvm_object_utils(tb_env_cfg)

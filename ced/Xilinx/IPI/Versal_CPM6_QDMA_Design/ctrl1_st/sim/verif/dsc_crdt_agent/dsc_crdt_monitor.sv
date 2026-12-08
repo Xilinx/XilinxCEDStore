@@ -1,5 +1,20 @@
-// (c) Copyright 2026 Advanced Micro Devices, Inc. All rights reserved.
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
 //
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // dsc_crdt_monitor.sv — Passive UVM monitor for DSC_CRDT handshake.
 //
 // Observes handshake completions (vld & rdy) and logs each credit
@@ -134,7 +149,7 @@ class dsc_crdt_monitor extends uvm_monitor;
    function void report_phase(uvm_phase phase);
       int qid_int;
       $fdisplay(log_fd,
-         "%0t ns  [DCRD]  SUMMARY  total_credits=%0d  xprop=%0d  zero_crdt=%0d",
+         "%0t ns  [DCRD]  SUMMARY  handshakes=%0d  xprop=%0d  zero_crdt=%0d",
          $realtime/1ns, txn_count, xprop_count, zero_crdt_count);
       if (qid_credit_total.first(qid_int)) begin
          do begin

@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 // cxl_cm_reg_cb: CXL Component Register Callback
 //
 // Registered on the Avery VIP when it acts as a CXL Type-3 EP.

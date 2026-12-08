@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 // DESCRIPTION
 // This sequence is designed to parse an EP's PF to build a VF device  
 // object after enumeration for an easily readable format

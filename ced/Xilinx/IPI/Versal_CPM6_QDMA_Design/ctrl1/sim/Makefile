@@ -1,10 +1,12 @@
+# Portions of this file consist of AI-generated content.
+
 ## =============================================================================
 ## Makefile - CPM6 QDMA Gen6 PIPE Simulation (CTRL1 EP)
 ## =============================================================================
 ## Usage:
 ##   make cos                                       -- compile + optimize + simulate
 ##   make cos DEBUG=1 DUMP=1 VERDI=1                -- with FSDB waveform dump (Verdi)
-##   make cos DUMP=1                                -- with VPD waveform dump
+##   make cos DUMP=1 VERDI=0                        -- with VPD waveform dump
 ##   make s   TEST=<test_name>                      -- re-simulate only
 ##   make clean                                     -- clean sim outputs
 ##   make aclean                                    -- clean everything (keep clibs)
@@ -13,36 +15,29 @@
 ## =============================================================================
 
 ## ----------------------------------------------------------------------------
-## TEST -- change to run a different test. This CED ships one test
-## (sim/verif/test/test_qdma_h2c_c2h_mm_Mfnc_MQ.sv): PF-only, multi-queue,
-## H2C+C2H MM DMA. See that file's plusarg list (NUM_PF_TEST/NUM_Q_TEST/PIDX/
-## DMA_BYTE_CNT/IRQ_EN/DIRECTION/NUM_DMA_PORTS) to scale or narrow a run.
+## TEST -- change to run a different test. This CED ships two tests (sim/verif/test):
+## test_qdma_h2c_c2h_mm_Mfnc_MQ -- multi-queue H2C+C2H MM DMA. See that file's plusarg list
+## (NUM_PF_TEST/NUM_Q_TEST/PIDX/DMA_BYTE_CNT/IRQ_EN/DIRECTION/NUM_DMA_PORTS) to scale or narrow a run.
+## test_qdma_ide_basic -- establishes Link IDE, then runs the same DMA test over it (default with IDE, IDE_EN below).
 ## ----------------------------------------------------------------------------
-TEST  ?= test_qdma_h2c_c2h_mm_Mfnc_MQ
 DUMP  ?= 1
 VERDI ?= 1
 ## SEED -- reproduce an exact prior run. Defaults to a known-good seed (see
 ## below) rather than an automatic one, so repeat launches don't land on an
-## untested random timing profile by default; override with SEED=<N> or
-## SEED=automatic (via SEED_ARG below) to use VCS's own automatic seed, or
-## SEED=<other N> to replay a different prior run's "NOTE: automatic random
-## seed used: <N>" line from vcs.sim.log.
+## untested random timing profile by default; set SEED= (empty) for VCS's
+## automatic seed, or SEED=<other N> to replay a different prior run's "NOTE:
+## automatic random seed used: <N>" line from vcs.sim.log.
 ##
-## 439119098: known-good seed for this config -- clears PCIe bus enumeration
-## and SR-IOV VF discovery within the fixed wait_event(bus_enum_done, 500000 ns)
-## timeout at NUM_VF_TEST=8. Bus-enum completion within that window is
-## seed-sensitive at this VF count; an automatic seed may occasionally exceed
-## the timeout in this identical config.
+## 439119098: default seed. With NUM_VF_TEST=8, enumeration time varies with
+## the seed and can approach the 500 us bus_enum_done timeout.
 SEED  ?= 439119098
 SEED_ARG := $(if $(SEED),+ntb_random_seed=$(SEED),+ntb_random_seed_automatic)
 ## PARG_EXTRA -- free-form additional plusargs appended after the fixed PARG
 ## list (see test_qdma_h2c_c2h_mm_Mfnc_MQ.sv for the full plusarg list this
 ## test honors). Override with PARG_EXTRA="..." for a different config.
 PARG_EXTRA ?= +NUM_PF_TEST=1 +NUM_VF_TEST=8 +NUM_Q_TEST=1 +PIDX=7 +DMA_BYTE_CNT=512 +DIRECTION=BOTH
-## DUMP_START_TIME -- delay FSDB dump start past CDO load (completes ~313-314us)
-## so the waveform isn't dominated by the CDO-load phase, which isn't useful for
-## post-CDO DMA/descriptor-path debug. Only applies to the DUMP=1 VERDI=1 (FSDB)
-## path.
+## DUMP_START_TIME -- FSDB dump start time. The 362us default skips the CDO
+## load (about 314 us). Applies to DUMP=1 VERDI=1 only.
 DUMP_START_TIME ?= 362us
 ## RUN_DURATION -- bounds the final `run` command in uclirun.do to a fixed,
 ## explicit amount of additional simulated time instead of an open-ended
@@ -68,8 +63,8 @@ endif
 ## ----------------------------------------------------------------------------
 ## DEBUG -- controls -kdb / -debug_access+all. Both cost real elaboration and
 ## runtime simulation speed (full debug visibility disables VCS's speed
-## optimizations), so they're off by default. Set DEBUG=1 for interactive
-## Verdi debug or FSDB waveform dumping (DUMP=1 VERDI=1 requires DEBUG=1).
+## optimizations). On by default to match DUMP=1 VERDI=1; set DEBUG=0 DUMP=0
+## for faster batch runs (DUMP=1 VERDI=1 requires DEBUG=1).
 ## ----------------------------------------------------------------------------
 DEBUG ?= 1
 KDB_FLAG := $(if $(filter 1,$(DEBUG)),-kdb,)
@@ -103,6 +98,8 @@ endif
 ifeq ($(SIM),vcs)
   CLIBS := $(abspath clibs)
   SIM_SETUP := $(abspath sim_setup.setup)
+  ## cdoutil (CDO text conversion in the testbench) from the Vivado install
+  export CDOUTIL_PATH ?= $(XILINX_VIVADO)/bin
 else ifeq ($(SIM),questa)
   CLIBS := $(VIVADO_SIM)/clibs
   ## Questa's own default project-local ini filename is version-dependent
@@ -119,8 +116,11 @@ endif
 ## ----------------------------------------------------------------------------
 DEFINES_FILE := $(shell find $(PROJ_ROOT) -name "defines.sv" 2>/dev/null | head -1)
 WIDTH        := $(shell grep -o "LINK_WIDTH = [0-9]*" "$(DEFINES_FILE)" 2>/dev/null | awk '{print $$3}')
-WIDTH        ?= 4
+WIDTH        ?= 2
 LANE_RATE    := $(shell grep -o 'LANE_RATE.*"[^"]*"' "$(DEFINES_FILE)" 2>/dev/null | grep -o '"[^"]*"' | tr -d '"')
+
+IDE_EN       := $(shell grep -o "IDE_EN = [0-9]*" "$(DEFINES_FILE)" 2>/dev/null | awk '{print $$3}')
+TEST         ?= $(if $(filter 1,$(IDE_EN)),test_qdma_ide_basic,test_qdma_h2c_c2h_mm_Mfnc_MQ)
 
 ifeq ($(LANE_RATE),64.0_GT/s)
   CTRL_SPEED := 6
@@ -163,19 +163,14 @@ endif
 ## ----------------------------------------------------------------------------
 ## Compilation defines
 ## ----------------------------------------------------------------------------
-# VF_OFFSET_OVERRIDE=4 applies ONLY to VIVADO_BUILD=2026.1.1, whose block design
-# hardcodes VFG0_FIRST_VF_OFFSET=4 (not NUM_PF) -- without the override on that BD,
-# cpm6_qdma_params_pkg's VF_OFFSET defaults to NUM_PF and any VF-aware test resolves
-# fnc->pfn/vfn against the wrong function numbers. The 2026.2 block design removes the
-# VFG0_FIRST_VF_OFFSET property entirely (defaults to NUM_PF on the DUT side too), so
-# this override must NOT be defined there.
+# With VIVADO_BUILD=2026.1.1 the block design sets VFG0_FIRST_VF_OFFSET=4 and
+# VF_OFFSET_OVERRIDE=4 is defined below; otherwise VF_OFFSET is NUM_PF.
 CDEF := +define+CPM6_VIVADO         \
         +define+PCIE_LINK_PIPE       \
         +define+APCI_MAX_DATA_WIDTH=8
 
-## +define+VCS_SIM / +define+QUESTA_SIM select simulator-specific ifdef gates
-## in the testbench (e.g. a Questa-only workaround for a monitor agent that
-## hits a simulator limitation that does not reproduce under VCS).
+## +define+VCS_SIM / +define+QUESTA_SIM select simulator-specific code in the
+## testbench (aximon_agent.sv, tb_env.sv, ctrl1_st qdma_base_test.sv).
 ifeq ($(SIM),vcs)
   CDEF += +define+VCS_SIM
 else ifeq ($(SIM),questa)
@@ -188,10 +183,26 @@ endif
 
 CDEF += +define+CPM6_QDMA_TOP_WRAPPER=cpm6_qdma_v1_0_$(CPM6_QDMA_REV)_top_wrapper
 
+# Logical NoC sim model connection. Vivado generates xlnoc_top.v for this
+# project's own NoC, with hierarchical paths that start at the block design
+# wrapper (ctrl1_qdma_ep). xlnoc_connect_gen.v is that file with the wrapper
+# name replaced by `XLNOC_DUT_INST (the DUT instance in tb_top), so it matches
+# whatever NoC the design has (the NoC is larger when DDR_EN is set).
+XLNOC_BD_TOP  := ctrl1_qdma_ep
+XLNOC_TOP_V   := $(firstword $(wildcard $(PROJ_ROOT)/*.srcs/sources_1/common/hdl/xlnoc_top.v))
+XLNOC_CONNECT := xlnoc_connect_gen.v
+
+$(XLNOC_CONNECT): $(XLNOC_TOP_V)
+	@if [ -z "$(XLNOC_TOP_V)" ]; then \
+	    echo ""; echo "ERROR: xlnoc_top.v not found under $(PROJ_ROOT)/*.srcs/sources_1/common/hdl"; echo ""; exit 1; \
+	fi
+	sed -e 's/^module xlnoc_top/module xlnoc_connect/' \
+	    -e 's/\b$(XLNOC_BD_TOP)\./`XLNOC_DUT_INST./g' $(XLNOC_TOP_V) > $@
+
 # 2026.1.1's launch_simulation generates ctrl1_qdma_ep_sim_wrapper (needed for
 # its xlnoc NoC wiring, see verif/dut_inst.sv); 2026.2 no longer generates it,
-# so dut_inst.sv instantiates ctrl1_qdma_ep directly and binds xlnoc_top in
-# via XLNOC_DUT_INST instead.
+# so dut_inst.sv instantiates ctrl1_qdma_ep directly and xlnoc_connect_gen.v
+# connects the NoC model through XLNOC_DUT_INST instead.
 ifeq ($(VIVADO_BUILD),2026.1.1)
   CDEF += +define+QDMA_SIM_WRAPPER
 endif
@@ -245,9 +256,10 @@ h help:
 	@echo "   3. Set CPM6 Secure IP   : setenv CPM6_SECUREIP <path>"
 	@echo "                              (download separately, see README)"
 	@echo "   4. Create project from CED in Vivado (set target_simulator to match SIM)"
-	@echo "   5. Set Compiled Libraries Dir in Vivado (2026.1 clibs) -- for SIM=questa,"
+	@echo "   5. Set Compiled Libraries Dir in Vivado (libraries for the Vivado version in use) -- for SIM=questa,"
 	@echo "                              also: setenv QUESTA_COMPILED_LIBS <same dir>"
-	@echo "   6. Run launch_simulation -scripts_only in Vivado"
+	@echo "   6. Creating the project generates compile.sh; no launch_simulation step is needed"
+	@echo "                              for SIM=vcs (SIM=questa: see README.md, Simulating with Questa)"
 	@echo ""
 	@echo " Targets:"
 	@echo "   make cos      - Compile + Optimize + Simulate"
@@ -266,8 +278,8 @@ h help:
 	@echo "   VERDI=<0|1>  Simulator: 0=batch VCS, 1=interactive Verdi GUI (default: $(VERDI))"
 	@echo "                (DUMP=1 VERDI=1 -> FSDB dump to waves.fsdb (requires DEBUG=1),"
 	@echo "                 DUMP=1 VERDI=0 -> VPD dump to inter.vpd)"
-	@echo "   DEBUG=<0|1>  -kdb / -debug_access+all: 0=off (faster, default), 1=on (default: $(DEBUG))"
-	@echo "   SEED=<N>     Reproduce an exact prior run's seed (default: automatic, see SEED comment)"
+	@echo "   DEBUG=<0|1>  -kdb / -debug_access+all: 0=off (faster), 1=on (default: $(DEBUG))"
+	@echo "   SEED=<N>     Reproduce an exact prior run's seed (default: $(SEED); empty = automatic)"
 	@echo "   PARG_EXTRA=<plusargs>  Additional plusargs appended after the fixed PARG list"
 	@echo "                (e.g. \"+NUM_PF_TEST=1 +NUM_Q_TEST=1 +PIDX=50 +DMA_BYTE_CNT=4096 +DIRECTION=BOTH\")"
 	@echo "   DUMP_START_TIME=<time>  Delay FSDB dump start past CDO load (default: $(DUMP_START_TIME))"
@@ -290,7 +302,7 @@ cos: c o s
 ## COMPILE
 ## ---------------------------------------------------------------------------
 ifeq ($(SIM),vcs)
-c compile: _check_env _check_vivado
+c compile: _check_env _check_vivado $(XLNOC_CONNECT)
 	@echo ""
 	@echo "=== COMPILE STEP 1/3: UVM + uvma_agents Libraries ==="
 	@if [ ! -d $(CLIBS)/uvm ]; then \
@@ -392,7 +404,7 @@ UVM_HOME_QUESTA := $(QUESTA_HOME)/verilog_src/uvm-1.1d/src
 ## others= chain for the unisim library, and an explicit glbl compile
 ## (Vivado's Questa compile.sh, unlike its VCS sibling, never compiles the
 ## glbl module it still generates as a plain source file).
-c compile: _check_env _check_vivado
+c compile: _check_env _check_vivado $(XLNOC_CONNECT)
 	@echo ""
 	@echo "=== COMPILE STEP 1/4: UVM + Avery + uvma_agents Libraries ==="
 	@if [ ! -d $(CLIBS)/uvm ]; then \
@@ -608,7 +620,7 @@ s sim: _check_env _check_simv _check_setup
 	@cp $(VIVADO_SIM)/*.cdo $(VIVADO_SIM)/.. 2>/dev/null || true
 	@cp $(VIVADO_SIM)/*.mem $(VIVADO_SIM)/.. 2>/dev/null || true
 	cd $(VIVADO_SIM) && \
-	CDOUTIL_PATH="$${CDOUTIL_PATH}/unwrapped/lnx64.o" \
+	CDOUTIL_PATH="$${XILINX_VIVADO}/bin/unwrapped/lnx64.o" \
 	vsim -64 -batch \
 	    -suppress vsim-7033 -suppress vsim-3839 \
 	    -work work ctrl1_qdma_ep_opt \
@@ -639,7 +651,7 @@ smoke:
 ## CLEAN
 ## ---------------------------------------------------------------------------
 clean cln:
-	@rm -f *.log *.cdo *.mem uclirun.do ucli.key simv vc_hdrs.h novas* waves.fsdb inter.vpd
+	@rm -f *.log *.cdo *.mem uclirun.do ucli.key simv vc_hdrs.h novas* waves.fsdb inter.vpd $(XLNOC_CONNECT)
 	@rm -rf csrc simv.daidir workvcs verdi_config_file
 	@echo "Cleaned simulation outputs"
 
@@ -654,7 +666,7 @@ fullclean:
 	@echo "======================================================="
 	@rm -rf workvcs sim_setup.setup clibs/uvm
 	@rm -rf simv simv.daidir simv.vdb csrc verdiLog
-	@rm -f *.log *.cdo *.mem uclirun.do ucli.key vc_hdrs.h novas* waves.fsdb inter.vpd
+	@rm -f *.log *.cdo *.mem uclirun.do ucli.key vc_hdrs.h novas* waves.fsdb inter.vpd $(XLNOC_CONNECT)
 	@find . -maxdepth 1 -type d -name "test_*" -exec rm -rf {} + 2>/dev/null || true
 	@echo "Full clean complete"
 
@@ -688,6 +700,8 @@ _check_env:
 	    echo ""; echo "ERROR: AVERY_SIM not set. Set up the Avery PCIe VIP (see README.txt)."; echo ""; exit 1; fi
 	@if [ -z "$(VCS_HOME)" ]; then \
 	    echo ""; echo "ERROR: VCS_HOME not set. Set up VCS (see README.txt)."; echo ""; exit 1; fi
+	@if [ -z "$(XILINX_VIVADO)" ]; then \
+	    echo ""; echo "ERROR: XILINX_VIVADO not set. Set up Vivado (source its settings64 script)."; echo ""; exit 1; fi
 	@if [ -z "$(CPM6_SECUREIP)" ]; then \
 	    echo ""; echo "ERROR: CPM6_SECUREIP not set."; \
 	    echo "       Download CPM6 Secure IP and set: setenv CPM6_SECUREIP <path>"; echo ""; exit 1; fi
@@ -698,7 +712,7 @@ _check_env:
 _check_vivado:
 	@if [ ! -f "$(VIVADO_SIM)/compile.sh" ]; then \
 	    echo ""; echo "ERROR: compile.sh not found."; \
-	    echo "       Run launch_simulation -scripts_only in Vivado first."; echo ""; exit 1; fi
+	    echo "       Create the Vivado project from the CED first (this generates compile.sh)."; echo ""; exit 1; fi
 
 _check_simv:
 	@if [ ! -f "simv" ]; then \
@@ -716,6 +730,8 @@ _check_env:
 	    echo ""; echo "ERROR: AVERY_PCIE not set. Set up the Avery PCIe VIP (see README.txt)."; echo ""; exit 1; fi
 	@if [ -z "$(QUESTA_HOME)" ]; then \
 	    echo ""; echo "ERROR: QUESTA_HOME not set. Set up Questa (see README.txt)."; echo ""; exit 1; fi
+	@if [ -z "$(XILINX_VIVADO)" ]; then \
+	    echo ""; echo "ERROR: XILINX_VIVADO not set. Set up Vivado (source its settings64 script)."; echo ""; exit 1; fi
 	@if [ -z "$(CPM6_SECUREIP)" ]; then \
 	    echo ""; echo "ERROR: CPM6_SECUREIP not set."; \
 	    echo "       Download CPM6 Secure IP and set: setenv CPM6_SECUREIP <path>"; echo ""; exit 1; fi
@@ -731,7 +747,8 @@ _check_env:
 _check_vivado:
 	@if [ ! -f "$(VIVADO_SIM)/compile.sh" ]; then \
 	    echo ""; echo "ERROR: compile.sh not found."; \
-	    echo "       Run launch_simulation -scripts_only in Vivado first."; echo ""; exit 1; fi
+	    echo "       Set target_simulator to Questa and run launch_simulation -scripts_only"; \
+	    echo "       in Vivado first (see README.md, Simulating with Questa)."; echo ""; exit 1; fi
 
 _check_simv:
 	@if [ ! -d "$(VIVADO_SIM)/work/ctrl1_qdma_ep_opt" ]; then \

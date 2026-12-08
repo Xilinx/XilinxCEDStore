@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class aximon_monitor#(type CFG, type VIF, type TXN) extends base_monitor#(CFG,VIF,TXN,base_share);
 
   `uvm_component_param_utils(aximon_monitor#(CFG,VIF,TXN))

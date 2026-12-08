@@ -1,3 +1,5 @@
+Portions of this file consist of AI-generated content.
+
 ================================================================================
   Versal CPM6 QDMA Gen6 PIPE Simulation -- CTRL1 EP, Streaming
   Controller: CTRL1 only (Endpoint)
@@ -11,7 +13,7 @@ Steps to run CPM6 QDMA (CTRL1) streaming simulation
     your PATH environment variable so that they can be accessed from CED Simulation scripts and add
     the necessary licenses or point to the license servers needed to access them as explained in
     their respective manuals.
-    a. Vivado            - 2026.1.1
+    a. Vivado            - 2026.2
     b. VCS / Verdi       - X-2025.06-SP2 (Verdi 2025.06-SP2-2 optional, waveforms)
     c. UVM Library       - 1.1
     d. Avery PLI         - 2025.3_1, from the version-matched bundle (see step 3a)
@@ -32,10 +34,9 @@ Steps to run CPM6 QDMA (CTRL1) streaming simulation
          tcsh: setenv AVERY_PLI <path to avery pli install>
          bash: export AVERY_PLI=<path to avery pli install>
 
-       IMPORTANT: AVERY_PLI must come from the same bundle as AVERY_PCIE and
-       AVERY_SIM -- i.e. the avery_pli-<ver> that sits alongside
-       apcievip-<ver> in the auciexactor tree, not a standalone
-       avery/pli/avery_pli-<ver> install. A mismatched PLI -- or a dead
+       IMPORTANT: AVERY_PLI must be the avery_pli-<ver> from the same Avery bundle
+       as AVERY_PCIE and AVERY_SIM, not a separately installed PLI of another
+       version. A mismatched PLI -- or a dead
        entry in SALT_LICENSE_SERVER / MGLS_LICENSE_FILE -- stops the Avery
        license client completing feature checkout, and the run then stalls
        silently: tracker_*.log files stay at 0 bytes, no avypcie banner is
@@ -121,8 +122,8 @@ Steps to run CPM6 QDMA (CTRL1) streaming simulation
       every H2C request and C2H packet retired and fully checked.
 
       With several queues active in both directions (st_pfch_both_pidx7),
-      some requests take longer than the testbench's 40 us per-step bound.
-      These are reported as UVM_WARNING [DRV_STEP_TIMEOUT] ... [stricter-than-
+      a request can exceed the testbench's 200 us per-step bound.
+      Such steps are reported as UVM_WARNING [DRV_STEP_TIMEOUT] ... [stricter-than-
       driver, demoted] and counted in the DRV_CHK SUMMARY; the data is
       unaffected. To report them as UVM_ERROR, run with DRV_CHK_WARN= (empty).
 

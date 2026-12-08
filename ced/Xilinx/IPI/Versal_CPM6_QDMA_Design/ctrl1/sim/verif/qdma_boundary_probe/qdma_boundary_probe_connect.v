@@ -1,8 +1,25 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // qdma_boundary_probe_connect.v -- instantiates qdma_boundary_probe
 // (defined in bind.qdma_boundary_probe.sv) with explicit hierarchical
 // port connections.
 // Elaborated as its own additional -top target, no SV bind -- same pattern as
-// tb/xlnoc_connect.v.
+// the generated xlnoc_connect_gen.v.
 module qdma_boundary_probe_connect ();
   qdma_boundary_probe qdma_boundary_probe_inst (
     .s_axi_reg_araddr(`XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.s_axi_reg_araddr),

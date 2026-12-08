@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 import uvm_pkg::*;
 import shim_pkg::*;
 import shim_enum_pkg::*;
@@ -378,10 +395,10 @@ class qdma_base_test #(
   host_req_bus dma_trfr_bus;
   dma_req_processor dma_req_proc;
   h2c_user_subscriber h2c_user_sub;
-  cpm_axi_pl_vnc_env   axi_pl_env;
+  cpm_axi_pl_env       axi_pl_env;
   pswizard_agent       psw_agnt;
   qdma_periph_agent    qdma_periph_agnt;
-  // Per-HDMA-channel lifecycle status map — subscribes to
+  // Per-DMA-channel lifecycle status map — subscribes to
   // qdma_periph_agnt.ap + psw_agnt.ap, connected in connect_phase below.
   dma_channel_status_tracker chan_status_tracker;
   qdma_user_agent      user_agnt[4];
@@ -447,17 +464,9 @@ class qdma_base_test #(
   endfunction
 
 `ifdef QUESTA_SIM
-  // aximon_agent's monitor dereferences a null virtual interface handle
-  // (vsim-16212, "Illegal virtual interface dereference") the first time it
-  // samples vif.cb, under Questa only -- confirmed Questa-specific (the
-  // identical code passes cleanly on VCS) and confirmed specific to
-  // aximon_if's scale (8 interface parameters, ~38-signal clocking block,
-  // 1024-bit widest signal) rather than a general framework/inheritance
-  // pattern or a code defect: every other agent sharing the same
-  // inherited-vif clocking-block-dereference pattern, including another
-  // parameterized interface, runs clean under Questa. These agents have no
-  // analysis-port subscribers and perform no checks of their own anywhere
-  // in this testbench, so disabling them under Questa changes no coverage.
+  // Under Questa, aximon_agent's monitor fails with vsim-16212 (illegal virtual
+  // interface dereference) on its first vif.cb sample. These agents have no
+  // subscribers and run no checks, so they are disabled under Questa.
   virtual function void setup_env_cfg();
     super.setup_env_cfg();
     foreach (env_cfg.cpm_pl_axi_agnt[ii])
@@ -491,7 +500,7 @@ class qdma_base_test #(
       // Queues are assigned to ports sequentially (not by qid) for even distribution.
       if (!$value$plusargs("NUM_DMA_PORTS=%d", num_dma_ports))
         num_dma_ports = 1;
-      `uvm_info("qdma_base_test", $sformatf("NUM_DMA_PORTS=%0d (H2C/C2H distributed by qid%%num_dma_ports)", num_dma_ports), UVM_MEDIUM)
+      `uvm_info("qdma_base_test", $sformatf("NUM_DMA_PORTS=%0d (queues assigned to ports in setup order)", num_dma_ports), UVM_MEDIUM)
 
       // Parse +DMA_PORT_BASE=N plusarg: base port offset (default 0).
       // When DMA aperture routes all traffic to a specific port (e.g. port 3),
@@ -499,7 +508,7 @@ class qdma_base_test #(
       if (!$value$plusargs("DMA_PORT_BASE=%d", dma_port_base))
         dma_port_base = 0;
       if (dma_port_base != 0)
-        `uvm_info("qdma_base_test", $sformatf("DMA_PORT_BASE=%0d (port_id = qid%%num_dma_ports + %0d)", dma_port_base, dma_port_base), UVM_MEDIUM)
+        `uvm_info("qdma_base_test", $sformatf("DMA_PORT_BASE=%0d (port_id = setup index %% num_dma_ports + %0d)", dma_port_base, dma_port_base), UVM_MEDIUM)
 
       // Parse +MAX_DMA_PORTS=N: highest usable port_id + 1, from the aperture map.
       if (!$value$plusargs("MAX_DMA_PORTS=%d", max_dma_ports))
@@ -603,7 +612,7 @@ class qdma_base_test #(
 
       // --- AXI-PL performance monitor (PL0, PL1, PL3) ---
       // bind_axi_pl (bound to design_1) registers vif_axi_pl0/1/3 in the
-      // global config_db.  cpm_axi_pl_vnc_env retrieves them in its own
+      // global config_db.  cpm_axi_pl_env retrieves them in its own
       // build_phase.  The env is purely passive: it drives nothing on the
       // AXI-PL ports.  Performance metrics (bandwidth, latency, protocol
       // violations) are written to reports/ at the end of simulation.
@@ -626,7 +635,7 @@ class qdma_base_test #(
           `uvm_info("qdma_base_test", "vif_axi_pl3 not found  - ENABLE_PL3_BIND not defined for this run", UVM_LOW)
         // log_fd for the axi_pl_protocol_monitor instances
         uvm_config_db#(int)::set(this, "axi_pl_env*", "log_fd", shared_log_fd);
-        axi_pl_env = cpm_axi_pl_vnc_env::type_id::create("axi_pl_env", this);
+        axi_pl_env = cpm_axi_pl_env::type_id::create("axi_pl_env", this);
       end
 
       // --- PS wizard NOC / DMA IRQ monitor ---
@@ -670,7 +679,7 @@ class qdma_base_test #(
         qdma_periph_agnt = qdma_periph_agent::type_id::create("qdma_periph_agnt", this);
       end
 
-      // --- per-HDMA-channel status tracker ---
+      // --- per-DMA-channel status tracker ---
       uvm_config_db#(int)::set(this, "chan_status_tracker*", "log_fd", shared_log_fd);
       chan_status_tracker = dma_channel_status_tracker::type_id::create("chan_status_tracker", this);
 
@@ -990,7 +999,7 @@ virtual task issue_reg_read(int bar_num,
     `uvm_info("reg_read", $sformatf("Read Data (data) : 0x%8h",data), UVM_MEDIUM)
 endtask
 
-// Poll QDMA indirect context command register (0x844) until BUSY bit[0] clears.
+// Read IND_CTXT_CMD (0x844) until bit[0] reads 0.
 // Must be called after every issue_reg_write(PF_DMA_BAR_INDEX, 16'h844, ...) to
 // ensure the hardware has committed the context before the registers are reused.
 task poll_ctxt_busy;
@@ -1017,7 +1026,7 @@ begin
   `uvm_info("TSK_PRINT_QDMA_ENV", $sformatf(" **** H2C_DSC_ADDR : 0x%0h ***", H2C_DSC_ADDR), UVM_MEDIUM)
   `uvm_info("TSK_PRINT_QDMA_ENV", $sformatf(" **** H2C DATA Buffer space Base address : 0x%0h ***", H2C_DAT_SRC_ADDR), UVM_MEDIUM)
   `uvm_info("TSK_PRINT_QDMA_ENV", $sformatf(" **** H2C Data Buffer total size : 0x%0h ***", H2C_DAT_SIZE), UVM_MEDIUM)
-  `uvm_info("TSK_PRINT_QDMA_ENV", $sformatf(" **** NUM_DMA_PORTS : %0d (port = qid %% num_dma_ports) ***", num_dma_ports), UVM_MEDIUM)
+  `uvm_info("TSK_PRINT_QDMA_ENV", $sformatf(" **** NUM_DMA_PORTS : %0d (queues assigned to ports in setup order) ***", num_dma_ports), UVM_MEDIUM)
   `uvm_info("TSK_PRINT_QDMA_ENV", $sformatf(" **** C2H_DSC_ADDR : 0x%0h ***", C2H_DSC_ADDR), UVM_MEDIUM)
   `uvm_info("TSK_PRINT_QDMA_ENV", $sformatf(" **** C2H Data Buffer total size : 0x%0h ***", C2H_DAT_SIZE), UVM_MEDIUM)
   if (DMA_ST == 1) begin
@@ -1701,8 +1710,7 @@ begin
   // with. Registered HERE, from the values actually written to the FMAP, so the
   // two cannot drift. Without it the MSI-X completion gate has no way to tell
   // which function owns a queue and falls back to crediting any interrupt in
-  // the right direction -- which retired VF1/VF2/VF3's queues on PF0's and
-  // VF0's interrupts.
+  // the right direction, so one function's interrupt could retire another's queue.
   if (dma_req_proc != null)
     dma_req_proc.register_fnc_qrange(int'(fnc), int'(q_base), int'(q_count));
 
@@ -1736,7 +1744,7 @@ Inputs : qid, port_id, irq_en
 Outputs : None
 Description : H2C Streaming DMA transfer test.
               Programs SW context with is_mm=0, dsc_sz=16B,
-              bypass=1, writes 16B H2C-ST descriptors, and
+              bypass per +ST_DSC_BYPASS (default 0), writes 16B H2C-ST descriptors, and
               rings the doorbell to trigger the transfer.
 *************************************************************/
 
@@ -2460,8 +2468,8 @@ Task : TSK_QDMA_ST_C2H_TEST
 Inputs : qid, port_id, irq_en
 Outputs : None
 Description : C2H Streaming DMA transfer test for PF.
-              Programs SW context with is_mm=0, dsc_sz=16B,
-              bypass=1, writes 16B C2H-ST descriptors with
+              Programs SW context with is_mm=0, dsc_sz=8B,
+              bypass per +ST_DSC_BYPASS (default 0), writes 8B C2H-ST descriptors with
               host destination addresses, and rings the doorbell.
 *************************************************************/
 
@@ -2770,7 +2778,7 @@ task TSK_QDMA_VF_ST_H2C_TEST;
   if (irq_en)
     TSK_PROGRAM_MSIX_VEC_TABLE(fnc);
 
-  // AXI-ST H2C SW context (is_mm=0, bypass=1, dsc_sz=16B, port_id set)
+  // AXI-ST H2C SW context (is_mm=0, bypass per +ST_DSC_BYPASS, dsc_sz=16B, port_id set)
   wr_dat[255:140] = 'd0;
   wr_dat[139]     = 'd0;         // int_aggr
   wr_dat[138:128] = 'd1;         // vec MSI-X Vector
@@ -2952,7 +2960,7 @@ task TSK_QDMA_VF_ST_C2H_TEST;
   if (c2h_pfch)
     TSK_QDMA_C2H_PFCH_CTXT(hw_qid[10:0], port_id);
 
-  // AXI-ST C2H SW context (is_mm=0, bypass=1, dsc_sz=16B, port_id set)
+  // AXI-ST C2H SW context (is_mm=0, bypass per +ST_DSC_BYPASS, dsc_sz=8B, port_id set)
   wr_dat[255:140] = 'd0;
   wr_dat[139]     = 'd0;         // int_aggr
   wr_dat[138:128] = 'd2;         // vec MSI-X Vector (C2H uses vec=2)
@@ -3147,7 +3155,7 @@ begin
     fnc_i, pfn, vfn, bar_idx, msix_base), UVM_MEDIUM)
 
   // MSI-X host target address: placed in the 4KB gap between H2C data area and
-  // H2C descriptor rings (H2C_DAT_SRC_ADDR + H2C_DAT_SIZE = 0xB1000).
+  // H2C descriptor rings (H2C_DAT_SRC_ADDR + H2C_DAT_SIZE).
   // This range is within the PCIe address window declared by the Avery VIP RC.
   begin
     bit [31:0] msix_host_base;
@@ -3262,10 +3270,6 @@ begin
       fnc_i, pfn, vfn, cap_dw0, cap_err), UVM_MEDIUM)
   end
 
-  // No readback check: PCIe MSI-X vector table registers are write-only per spec  -
-  // reads return 0x00000000 regardless of what was written.  Correct programming
-  // is confirmed by the MSIX_MWR TLP the DUT sends after queue completion.
-  // See TSK_CHECK_MSIX_TLP.
   `uvm_info("TSK_PROGRAM_MSIX_VEC_TABLE", $sformatf(
     "MSI-X VT programmed: fnc=%0d bar=%0d base=0x%0h (7 entries, vec 0-6)",
     fnc_i, bar_idx, msix_base), UVM_MEDIUM)
@@ -3283,7 +3287,7 @@ Description : Program the PCIe Device Control Register (PCIe Express Capability
               ExtTag, Relaxed Ordering, error reporting enables).
 
               This programs the EP's config space as seen from the PCIe link,
-              which is what the HDMA engine uses for MRd/MWr TLP sizing.
+              which is what the DMA engine uses for MRd/MWr TLP sizing.
               Called after enumeration, before DMA operations.
 
               Override via +PCIE_MRRS / +PCIE_MPS.
@@ -3364,7 +3368,7 @@ task TSK_CHECK_MSIX_TLP;
                                   (1us * ((longint'(pidx) * longint'(DMA_BYTE_CNT)) / 20000));
 
   begin
-    exp_addr = {32'h0, 32'(H2C_DAT_SRC_ADDR + H2C_DAT_SIZE) + 32'(vec) * 4}; // 0xB1000+vec*4
+    exp_addr = {32'h0, 32'(H2C_DAT_SRC_ADDR + H2C_DAT_SIZE) + 32'(vec) * 4};
     exp_data = 32'hFACE0000 + 32'(vec);
 
     // Snapshot counter before DMA completes to detect exactly +1.
@@ -3578,10 +3582,8 @@ task TSK_SLT_REPORT_PERF(input string mode, input time t_start, input time t_end
    // ---------------------------------------------------------------
    // Per-port byte-total confirmation: confirms the assigned traffic actually
    // ARRIVED, reading the axi_pl_protocol_monitor h2c_bytes_written counter.
-   // Only ports 0/1 have a valid axi_pl_env.proto_mon[] mapping — ports >=2
-   // are reported as unconfirmable rather than risk
-   // indexing proto_mon[] against the wrong port_id (proto_mon[2] is PL3,
-   // port_id=3, not a "port 2").
+   // Only ports 0 and 1 map to axi_pl_env.proto_mon[]; other ports are reported
+   // as not monitored (proto_mon[2] is PL3).
    // ---------------------------------------------------------------
    begin
       int p;
@@ -3601,7 +3603,7 @@ task TSK_SLT_REPORT_PERF(input string mode, input time t_start, input time t_end
             end
          end else begin
             `uvm_info("SLT_PERF_PORT_COVERAGE",
-               $sformatf("port=%0d requested by NUM_DMA_PORTS=%0d but this environment only has confirmed valid DMA targets on ports 0,1  -  byte-total cannot be confirmed for this port.",
+               $sformatf("port=%0d requested by NUM_DMA_PORTS=%0d: byte totals are monitored on ports 0 and 1 only.",
                           p, num_dma_ports), UVM_NONE)
          end
       end
@@ -3615,7 +3617,7 @@ endtask : TSK_SLT_REPORT_PERF
 //   cmd[17:7]  = qid (11 bits)
 //   cmd[6:5]   = op
 //   cmd[4:1]   = sel
-//   cmd[0]     = busy (HW clears when done)
+//   cmd[0]     = busy (written as 0, as the driver does)
 localparam bit [15:0] DRV_BIND_IND_CTXT_CMD_OFFSET = 16'h844;
 localparam bit [15:0] DRV_BIND_IND_CTXT_DATA0_OFFSET = 16'h804;
 
@@ -3705,9 +3707,8 @@ endtask
 // Indirect context write / read-back helpers (any BAR, any sel).
 // IND_CTXT_CMD is written with BUSY=0, as the driver does: 0x844[0] reads back
 // the bit[0] of the last command write, not the command state, so a command
-// written with BUSY=1 never polls clear. GLBL_ERR_STAT[14:9]
-// (IND_CTXT_CMD_ERR) is sampled after each command; this IP returns 0 for the
-// whole register, so the sample is reported, not relied on.
+// written with BUSY=1 never polls clear. GLBL_ERR_STAT[14:9] (IND_CTXT_CMD_ERR)
+// is logged after each command; the test does not rely on it.
 //---------------------------------------------------------------------------
 
 task automatic TSK_IND_CTXT_POLL(input int bar, output bit ok);

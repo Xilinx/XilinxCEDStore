@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // ==============================================================================
 // CPM AXI Scoreboard
 // ==============================================================================
@@ -66,7 +83,7 @@ class cpm_axi_scoreboard extends uvm_scoreboard;
     function void write_port0(cpm_axi_perf_monitor::perf_metrics_t metrics);
         port_metrics[0] = metrics;
         `uvm_info(get_type_name(),
-            $sformatf("AXI-PL metrics update: source=cpm_axi_pl0_monitor write_bytes=%0d read_bytes=%0d write_txns=%0d read_txns=%0d",
+            $sformatf("AXI-PL metrics update: source=cpm_axi_pl0 write_bytes=%0d read_bytes=%0d write_txns=%0d read_txns=%0d",
                       metrics.write_bytes, metrics.read_bytes,
                       metrics.write_transactions, metrics.read_transactions),
             UVM_DEBUG)
@@ -75,7 +92,7 @@ class cpm_axi_scoreboard extends uvm_scoreboard;
     function void write_port1(cpm_axi_perf_monitor::perf_metrics_t metrics);
         port_metrics[1] = metrics;
         `uvm_info(get_type_name(),
-            $sformatf("AXI-PL metrics update: source=cpm_axi_pl1_monitor write_bytes=%0d read_bytes=%0d write_txns=%0d read_txns=%0d",
+            $sformatf("AXI-PL metrics update: source=cpm_axi_pl1 write_bytes=%0d read_bytes=%0d write_txns=%0d read_txns=%0d",
                       metrics.write_bytes, metrics.read_bytes,
                       metrics.write_transactions, metrics.read_transactions),
             UVM_DEBUG)
@@ -84,7 +101,7 @@ class cpm_axi_scoreboard extends uvm_scoreboard;
     function void write_port2(cpm_axi_perf_monitor::perf_metrics_t metrics);
         port_metrics[2] = metrics;
         `uvm_info(get_type_name(),
-            $sformatf("AXI-PL metrics update: source=cpm_axi_pl2_monitor write_bytes=%0d read_bytes=%0d write_txns=%0d read_txns=%0d",
+            $sformatf("AXI-PL metrics update: source=cpm_axi_pl2 write_bytes=%0d read_bytes=%0d write_txns=%0d read_txns=%0d",
                       metrics.write_bytes, metrics.read_bytes,
                       metrics.write_transactions, metrics.read_transactions),
             UVM_DEBUG)
@@ -93,7 +110,7 @@ class cpm_axi_scoreboard extends uvm_scoreboard;
     function void write_port3(cpm_axi_perf_monitor::perf_metrics_t metrics);
         port_metrics[3] = metrics;
         `uvm_info(get_type_name(),
-            $sformatf("AXI-PL metrics update: source=cpm_axi_pl3_monitor write_bytes=%0d read_bytes=%0d write_txns=%0d read_txns=%0d",
+            $sformatf("AXI-PL metrics update: source=cpm_axi_pl3 write_bytes=%0d read_bytes=%0d write_txns=%0d read_txns=%0d",
                       metrics.write_bytes, metrics.read_bytes,
                       metrics.write_transactions, metrics.read_transactions),
             UVM_DEBUG)

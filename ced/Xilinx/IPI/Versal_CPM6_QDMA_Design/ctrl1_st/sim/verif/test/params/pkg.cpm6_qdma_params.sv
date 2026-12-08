@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 package cpm6_qdma_params_pkg;
   localparam NUM_QIDS = 4096;
   localparam RING_SIZE = 4096;
@@ -36,7 +53,7 @@ package cpm6_qdma_params_pkg;
   bit  [11:0] MAX_QID            = 12'h800;//d'2048
   parameter int QDMA_DSC_SZ = 'd32; //Size in number of bytes
   bit  [31:0] HOST_DSC_MEM_SIZE  = RING_SIZE * QDMA_DSC_SZ * MAX_QID; //Host memory size to hold descriptors for all QIDs in one direction (H2C or C2H).
-  bit  [63:0] H2C_DAT_SRC_ADDR   = 64'h0;      //H2C DATA Buffer between 32'h0 to 32'hFFFF
+  bit  [63:0] H2C_DAT_SRC_ADDR   = 64'h0;      //H2C data buffer base
   // Memory-mapped transfer addresses on the CPM AXI-PL ports, used by the base
   // test's memory-mapped tasks only; the streaming test does not transfer to or
   // from these addresses. Only 48 bits are needed for AXI-PL port addresses; for
@@ -50,9 +67,9 @@ package cpm6_qdma_params_pkg;
   // Each QID gets a wrapped slot index so its offset never exceeds that memory,
   // whatever QIDs are tested.
   localparam longint unsigned PL_BRAM_APERTURE_SIZE = 64'h0001_0000; // 64 KB
-  bit  [31:0] H2C_DAT_SIZE       = {$clog2(MAX_QID),16'h1000};   //To generate 4K size packet
-  bit  [63:0] H2C_DSC_ADDR       = H2C_DAT_SRC_ADDR + H2C_DAT_SIZE + 64'h1000;  //H2C DSC rings between 32'h1_0000 to 32'h1_FFFF
-  bit  [63:0] C2H_DSC_ADDR       = H2C_DSC_ADDR + HOST_DSC_MEM_SIZE; //C2H DSC rings between 32'h10_0000 to 32'h1F_FFFF 
+  bit  [31:0] H2C_DAT_SIZE       = {$clog2(MAX_QID),16'h1000};   //H2C data area size
+  bit  [63:0] H2C_DSC_ADDR       = H2C_DAT_SRC_ADDR + H2C_DAT_SIZE + 64'h1000;  //H2C descriptor rings
+  bit  [63:0] C2H_DSC_ADDR       = H2C_DSC_ADDR + HOST_DSC_MEM_SIZE; //C2H descriptor rings
   bit  [31:0] DSC_MEM_SIZE       = 32'h100000; //DSC BRAM is 1M size  
   // Memory-mapped C2H reads all come from the AXI-PL1 memory, which is pre-loaded
   // with the H2C data pattern before the C2H PIDX update. Keeping each memory
@@ -62,7 +79,7 @@ package cpm6_qdma_params_pkg;
   bit  [63:0] C2H_DAT_SRC_ADDR1  = H2C_DAT_DST_ADDR1;  // PL1 memory
   bit  [63:0] C2H_DAT_SRC_ADDR2  = H2C_DAT_DST_ADDR1;  // PL1 memory
   bit  [63:0] C2H_DAT_SRC_ADDR3  = H2C_DAT_DST_ADDR1;  // PL1 memory
-  bit  [63:0] C2H_DAT_DST_ADDR   = C2H_DSC_ADDR + HOST_DSC_MEM_SIZE + 64'h1000; //H2C DATA Buffer between 32'h20_0000 to 32'h2F_FFFF
+  bit  [63:0] C2H_DAT_DST_ADDR   = C2H_DSC_ADDR + HOST_DSC_MEM_SIZE + 64'h1000; //C2H data buffer
   bit  [31:0] C2H_DAT_SIZE       = H2C_DAT_SIZE;
   bit  [63:0] CMPT_RING_BASE     = C2H_DAT_DST_ADDR + C2H_DAT_SIZE + 64'h1000;
   bit  [31:0] PF_MB_MSIX_OFFSET  = 32'h40000;  //512K BAR size, 256K window size.

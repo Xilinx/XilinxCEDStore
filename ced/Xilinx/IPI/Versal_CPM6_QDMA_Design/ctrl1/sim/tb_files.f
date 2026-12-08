@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 // ============================================================
 // tb_files.f - File list for top-level TB + UVM tests
 // All paths are relative to sim/ directory
@@ -54,7 +56,7 @@ tb/test/test_pkg.svh
 +incdir+verif/test/params
 verif/test/params/pkg.cpm6_qdma_params.sv
 
-// dsc_slot_params_pkg -- HDMA descriptor-slot geometry constants. Must
+// dsc_slot_params_pkg -- DMA descriptor-slot geometry constants. Must
 // precede pkg.pswizard_agent.sv, which imports it for the cpm_noc0 channel
 // decode.
 verif/test/params/pkg.dsc_slot_params.sv
@@ -111,17 +113,18 @@ verif/qdma_boundary_probe/bind.qdma_boundary_probe.sv
 // ============================================================
 tb/tb_top.sv
 
-// xlnoc_connect.v references the `XLNOC_DUT_INST macro, defined by
-// verif/dut_inst.sv (included inside tb_top.sv above) -- must be compiled
+// xlnoc_connect_gen.v (module xlnoc_connect) is written by the Makefile from
+// this project's xlnoc_top.v. It references the `XLNOC_DUT_INST macro, defined
+// by verif/dut_inst.sv (included inside tb_top.sv above) -- must be compiled
 // after tb_top.sv in this same vlogan invocation so the macro is already
 // defined. Elaborated as its own -top target, not included by anything.
-tb/xlnoc_connect.v
+xlnoc_connect_gen.v
 
-// Same pattern as xlnoc_connect.v: each file instantiates a monitor module
+// Same pattern as xlnoc_connect_gen.v: each file instantiates a monitor module
 // (defined in bind.pswizard.sv/bind.qdma_periph.sv/bind.qdma_boundary_probe.sv,
 // compiled above) with explicit hierarchical port connections. Each needs
 // `XLNOC_DUT_INST, so it is compiled after tb_top.sv for the same reason as
-// xlnoc_connect.v.
+// xlnoc_connect_gen.v.
 verif/pswizard_agent/pswizard_connect.v
 verif/qdma_periph_agent/qdma_periph_connect.v
 verif/qdma_boundary_probe/qdma_boundary_probe_connect.v

@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 /* DESCRIPTION 
  * This class configures the VIP as CXL RP and DUT as CXL EP and instructs both 
  * to link up in CXL mode. After enumeration, there is a check that the link

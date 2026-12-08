@@ -55,10 +55,8 @@ class test_mem_ide_tlps extends test_ide_basic;
     tlp.ide_stream_id = sel_ide_cfg.stream_id;
     env.shim.api.send_mem(tlp);
 
-    // Delay to avoid DUT MAC checker pipeline race: without this, the MRD arrives
-    // only ~8ns after the MWR at the DUT receiver, but O_cctx_read_cmd_mac (expected
-    // MAC) takes ~16ns to compute after I_cmd_mac is set. The MRD's I_cmd_mac
-    // overwrites the MWR's before the comparison fires, causing a false IDE_FAIL.
+    // Delay so the DUT's IDE MAC check of the MWr completes (about 16 ns) before
+    // the MRd arrives; otherwise a false IDE integrity failure is reported.
     #(1us);
 
     // Read 1 DW from BAR0 and wait for the completion to return

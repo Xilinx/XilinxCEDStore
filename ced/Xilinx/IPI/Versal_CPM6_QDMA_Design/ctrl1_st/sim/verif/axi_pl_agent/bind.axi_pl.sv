@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // bind.axi_pl.sv — Bind AXI-PL passive monitor interfaces to BD wires
 //
 // Bound to the BD module (`CPM6_BD_TOP_MODULE) by type.  Uses wire names
@@ -38,8 +55,8 @@ module bind_axi_pl
 
   // PL0/PL1 user sidebands. The BD leaves these ps_wizard_0 output ports
   // unconnected, so they are tapped from the instance ports in the bind
-  // statement below. [31:24] carries the HDMA channel tag, which lets the
-  // monitor attribute every PL0/PL1 burst to its HDMA channel.
+  // statement below. [31:24] carries the DMA channel tag, which lets the
+  // monitor attribute every PL0/PL1 burst to its DMA channel.
   input wire [55:0]  pl0_aruser_tap,
   input wire [146:0] pl0_awuser_tap,
   input wire [55:0]  pl1_aruser_tap,

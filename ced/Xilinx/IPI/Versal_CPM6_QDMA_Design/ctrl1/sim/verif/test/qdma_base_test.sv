@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // qdma_base_test -- base class for this CED's MM DMA test
 // (test_qdma_h2c_c2h_mm_Mfnc_MQ.sv).
 //
@@ -25,8 +42,8 @@ class qdma_base_test extends base_ep_test;
 
   // PL1-AXI port staging content (e.g. the C2H source BRAM), kept SEPARATE from
   // host_mem: C2H_DAT_SRC_ADDR1 (pkg.cpm6_qdma_params.sv) is a genuine 64-bit
-  // PL1-port address, not a host address, and folding it into host_mem[int]'s
-  // 32-bit key space aliased with real low host addresses (descriptor rings,
+  // PL1-port address, not a host address; folding it into host_mem[int]'s
+  // 32-bit key space would alias it with real low host addresses (descriptor rings,
   // data buffers) already using those same low keys -- indexed here by the
   // plain local offset (slot*DMA_BYTE_CNT + k), with no port-address component.
   byte pl1_bram[int];
@@ -111,7 +128,7 @@ class qdma_base_test extends base_ep_test;
 
   // --- QDMA periphery monitor ---
   qdma_periph_agent  qdma_periph_agnt;
-  // Per-HDMA-channel lifecycle status map —
+  // Per-DMA-channel lifecycle status map —
   // subscribes to qdma_periph_agnt.ap + psw_agnt.ap, connected in connect_phase below.
   dma_channel_status_tracker chan_status_tracker;
 
@@ -181,7 +198,7 @@ class qdma_base_test extends base_ep_test;
       qdma_periph_agnt = qdma_periph_agent::type_id::create("qdma_periph_agnt", this);
     end
 
-    // --- per-HDMA-channel status tracker ---
+    // --- per-DMA-channel status tracker ---
     // log_fd already broadcast globally via the "*" set above.
     chan_status_tracker = dma_channel_status_tracker::type_id::create("chan_status_tracker", this);
   endfunction
@@ -594,7 +611,7 @@ class qdma_base_test extends base_ep_test;
 
   task TSK_GLBL_PGM;
   begin
-    `uvm_info("GLBL_PGM", $sformatf("---Initilize all ring size to %h -------",GLBL_RNG_SIZE), UVM_MEDIUM)
+    `uvm_info("GLBL_PGM", $sformatf("---Initialize all ring size to %h -------",GLBL_RNG_SIZE), UVM_MEDIUM)
     issue_reg_write(PF_DMA_BAR_INDEX, 16'h204, GLBL_RNG_SIZE);
     issue_reg_write(PF_DMA_BAR_INDEX, 16'h208, GLBL_RNG_SIZE);
     issue_reg_write(PF_DMA_BAR_INDEX, 16'h20C, GLBL_RNG_SIZE);
@@ -771,7 +788,7 @@ class qdma_base_test extends base_ep_test;
       fnc_i, pfn, vfn, bar_idx, msix_base), UVM_MEDIUM)
 
     // MSI-X host target address: placed in the 4KB gap between H2C data area
-    // and H2C descriptor rings (H2C_DAT_SRC_ADDR + H2C_DAT_SIZE = 0xB1000),
+    // and H2C descriptor rings (H2C_DAT_SRC_ADDR + H2C_DAT_SIZE),
     // within the PCIe address window declared by the Avery VIP RC.
     // PER-FUNCTION base, keyed on the ABSOLUTE function number, so every
     // function owns a disjoint host DWORD region -- a shared base makes
@@ -820,9 +837,8 @@ class qdma_base_test extends base_ep_test;
         fnc_i, pfn, vfn, cap_dw0, cap_err), UVM_MEDIUM)
     end
 
-    // No readback check: PCIe MSI-X vector table registers are write-only per
-    // spec -- correct programming is confirmed by the MSIX_MWR TLP the DUT
-    // sends after queue completion; see TSK_CHECK_MSIX_TLP.
+    // Programming is checked by the MSI-X MWr the DUT sends after queue
+    // completion (TSK_CHECK_MSIX_TLP).
     `uvm_info("TSK_PROGRAM_MSIX_VEC_TABLE", $sformatf(
       "MSI-X VT programmed: fnc=%0d bar=%0d base=0x%0h (7 entries, vec 0-6)",
       fnc_i, bar_idx, msix_base), UVM_MEDIUM)
@@ -1143,7 +1159,7 @@ class qdma_base_test extends base_ep_test;
     TSK_FIND_PF_VF_NUM(fnc, pfn, vfn);
 
     if (fnc < NUM_PFS) begin
-      `uvm_info("TSK_QDMA_VF_H2C_MM_TEST", $sformatf(" ****************** Lauching H2C MM for PF%0d, QID#%d ***********************", pfn, qid), UVM_MEDIUM)
+      `uvm_info("TSK_QDMA_VF_H2C_MM_TEST", $sformatf(" ****************** Launching H2C MM for PF%0d, QID#%d ***********************", pfn, qid), UVM_MEDIUM)
       trq_sel_queue_addr = 32'h18000;
       q_base = QUEUE_PER_PF * fnc;
       q_count = QUEUE_PER_PF;
@@ -1181,7 +1197,7 @@ class qdma_base_test extends base_ep_test;
     issue_reg_read(PF_DMA_BAR_INDEX, 16'h00, , , , READ_DATA);
     `uvm_info("TSK_QDMA_VF_H2C_MM_TEST", $sformatf(" DMA Engine ID = %0h",READ_DATA), UVM_LOW)
 
-    // Clear HW CXTX for H2C
+    // Clear HW CTXT for H2C
     //   [17:7] QID
     //   [6:5 ] MDMA_CTXT_CMD_CLR=0 : 00
     //   [4:1]  MDMA_CTXT_SELC_DSC_HW_H2C = 3 : 0011
@@ -1252,7 +1268,7 @@ class qdma_base_test extends base_ep_test;
     issue_reg_write(ptr_upt_dma_bar_idx, 16'h844, wr_dat[31:0]);
     poll_ctxt_busy();
 
-    // Start DMA tranfer
+    // Start DMA transfer
     if (!defer_doorbell) begin
     for (int iter=0; iter < NUM_ITER; iter=iter+1) begin
       `uvm_info("TSK_QDMA_VF_H2C_MM_TEST", $sformatf(" Start H2C MM Iteration %0d for fnc %0d",iter, fnc), UVM_MEDIUM)
@@ -1304,7 +1320,7 @@ class qdma_base_test extends base_ep_test;
     TSK_FIND_PF_VF_NUM(fnc, pfn, vfn);
 
     if (fnc < NUM_PFS) begin
-      `uvm_info("TSK_QDMA_VF_C2H_MM_TEST", $sformatf(" ****************** Lauching C2H MM for PF%0d, QID#%d ***********************", pfn, qid), UVM_MEDIUM)
+      `uvm_info("TSK_QDMA_VF_C2H_MM_TEST", $sformatf(" ****************** Launching C2H MM for PF%0d, QID#%d ***********************", pfn, qid), UVM_MEDIUM)
       trq_sel_queue_addr = 32'h18000;
       q_base = QUEUE_PER_PF * fnc;
       q_count = QUEUE_PER_PF;
@@ -1343,7 +1359,7 @@ class qdma_base_test extends base_ep_test;
     // DMA Engine ID Read
     issue_reg_read(PF_DMA_BAR_INDEX, 16'h00, , , , READ_DATA);
     `uvm_info("TSK_QDMA_VF_C2H_MM_TEST", $sformatf(" DMA Engine ID = %0h",READ_DATA), UVM_LOW)
-    // Clear HW CXTX for C2H
+    // Clear HW CTXT for C2H
     //   [17:7] QID
     //   [6:5 ] MDMA_CTXT_CMD_CLR=0 : 00
     //   [4:1]  MDMA_CTXT_SELC_DSC_HW_C2H = 2 : 0010
@@ -1413,7 +1429,7 @@ class qdma_base_test extends base_ep_test;
     issue_reg_write(PF_DMA_BAR_INDEX, 16'h844, wr_dat[31:0]);
     poll_ctxt_busy();
 
-    // Start DMA tranfer
+    // Start DMA transfer
     if (!defer_doorbell) begin
     for (int iter=0; iter < NUM_ITER; iter=iter+1) begin
 

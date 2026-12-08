@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // proj_test_pkg for this CED (QDMA MM test). tb_top.sv `includes
 // "pkg.proj_test_pkg.sv" and resolves it via +incdir search order
 // (see ctrl1/sim/tb_files.f: +incdir+verif/test appears before +incdir+tb/test).
@@ -23,6 +40,8 @@ package proj_test_pkg;
   import shim_device_pkg::*;
   import shim_pkg::*;
   import shim_ecaps_pkg::*;
+  import axi_mst_seq_pkg::*;
+  import tb_params_pkg::*;
 `ifdef CPM6_VIVADO
   // Needed by qdma_base_test.sv's pre_main_phase (PS VIP routing config).
   // Package-scoped imports don't cross package boundaries -- test_pkg.svh
@@ -53,7 +72,7 @@ package proj_test_pkg;
   `include "dma_req_processor.sv"
   `include "qdma_mem_callback.sv"
 
-  // Per-HDMA-channel lifecycle status map --
+  // Per-DMA-channel lifecycle status map --
   // subscribes to qdma_periph_agnt.ap + psw_agnt.ap, both declared in
   // qdma_base_test.sv, so must come BEFORE it (no forward reference).
   `include "dma_channel_status_tracker.sv"
@@ -62,5 +81,10 @@ package proj_test_pkg;
   `include "qdma_base_test.sv"
   `include "test_qdma_h2c_c2h_mm_Mfnc_MQ.sv"
   `include "test_qdma_mem_tlps.sv"
+
+  // IDE: IDE TLP helpers and the IDE test (test_qdma_ide_basic). The key
+  // programming, CRS-disable and DOE sequences come from test_pkg (sim/tb/test/seq).
+  `include "qdma_ide_tlps.sv"
+  `include "test_qdma_ide_basic.sv"
 
 endpackage

@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 /* DESCRIPTION
  * This class creates the tb_env object, the DUT and VIP config objects,
  * and provides convenience printing methods. It also sets a default 

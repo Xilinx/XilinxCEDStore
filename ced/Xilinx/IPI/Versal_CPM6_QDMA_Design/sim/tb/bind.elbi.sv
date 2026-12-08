@@ -1,5 +1,5 @@
 // This module is translating between the Vivado generated CPM6 instance 
-// to the UVM interfaces used in the uvma-pcie-sim-framework for ELBI. This 
+// to the UVM interfaces used in the testbench for ELBI. This 
 // is specifically designed to be bound at the CPM6 uni-sim instance level 
 // e.g.
 //   bind CPM6 bind_elbi bind_elbi();

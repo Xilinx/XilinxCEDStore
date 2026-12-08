@@ -1,5 +1,5 @@
 // This module is translating between the Vivado generated CPM6 instance 
-// to the UVM interfaces used in the uvma-pcie-sim-framework for CXL. This 
+// to the UVM interfaces used in the testbench for CXL. This 
 // is specifically designed to be bound at the CPM6 uni-sim instance level 
 // e.g.
 //   bind CPM6 bind_cxl#(CONTROLLER_0_CXL_MODE, BOT_PL_MUX_MODE,

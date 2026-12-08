@@ -1,3 +1,5 @@
+# Portions of this file consist of AI-generated content.
+
 ## =============================================================================
 ## Makefile - CPM6 QDMA Gen6 PIPE Simulation (CTRL1 EP, streaming)
 ## =============================================================================
@@ -5,7 +7,7 @@
 ##   make cos                                       -- compile + optimize + simulate
 ##   make cos CONFIG=st_pfch_both_8k_1q             -- run another preset (see CONFIG)
 ##   make cos DEBUG=1 DUMP=1 VERDI=1                -- with FSDB waveform dump (Verdi)
-##   make cos DUMP=1                                -- with VPD waveform dump
+##   make cos DUMP=1 VERDI=0                        -- with VPD waveform dump
 ##   make s   TEST=<test_name>                      -- re-simulate only
 ##   make clean                                     -- clean sim outputs
 ##   make aclean                                    -- clean everything (keep clibs)
@@ -53,8 +55,8 @@ SEED_ARG := $(if $(SEED),+ntb_random_seed=$(SEED),+ntb_random_seed_automatic)
 ## UVM_ERROR. DRV_STEP_TIMEOUT bounds each request/completion to 200 us
 ## (+DRV_STEP_NS), still a much tighter window than the Linux driver uses.
 ## With several queues moving data in both directions at once, completion
-## status writes are serialized inside the IP; in the default configuration the
-## slowest step takes about 98 us at 16 GT/s. A larger configuration can
+## status writes are serialized inside the IP; with st_pfch_both_pidx7 at
+## 16 GT/s the slowest step takes about 98 us. A larger configuration can
 ## still exceed the bound while every transfer completes with correct data, so
 ## the check stays demoted: its failures are counted in the DRV_CHK SUMMARY
 ## (marked DEMOTED). Set DRV_CHK_WARN= to report them as errors.
@@ -72,10 +74,8 @@ else
 endif
 SIM_TIMEOUT ?= 3ms
 PARG_EXTRA  ?=
-## DUMP_START_TIME -- delay FSDB dump start past CDO load (completes ~313-314us)
-## so the waveform isn't dominated by the CDO-load phase, which isn't useful for
-## post-CDO DMA/descriptor-path debug. Only applies to the DUMP=1 VERDI=1 (FSDB)
-## path.
+## DUMP_START_TIME -- FSDB dump start time. The 362us default skips the CDO
+## load (about 314 us). Applies to DUMP=1 VERDI=1 only.
 DUMP_START_TIME ?= 362us
 ## RUN_DURATION -- bounds the final `run` command in uclirun.do to a fixed,
 ## explicit amount of additional simulated time instead of an open-ended
@@ -131,6 +131,8 @@ endif
 ifeq ($(SIM),vcs)
   CLIBS := $(abspath clibs)
   SIM_SETUP := $(abspath sim_setup.setup)
+  ## cdoutil (CDO text conversion in the testbench) from the Vivado install
+  export CDOUTIL_PATH ?= $(XILINX_VIVADO)/bin
 else ifeq ($(SIM),questa)
   CLIBS := $(VIVADO_SIM)/clibs
   ## Questa's own default project-local ini filename is version-dependent
@@ -147,7 +149,7 @@ endif
 ## ----------------------------------------------------------------------------
 DEFINES_FILE := $(shell find $(PROJ_ROOT) -name "defines.sv" 2>/dev/null | head -1)
 WIDTH        := $(shell grep -o "LINK_WIDTH = [0-9]*" "$(DEFINES_FILE)" 2>/dev/null | awk '{print $$3}')
-WIDTH        ?= 4
+WIDTH        ?= 2
 LANE_RATE    := $(shell grep -o 'LANE_RATE.*"[^"]*"' "$(DEFINES_FILE)" 2>/dev/null | grep -o '"[^"]*"' | tr -d '"')
 
 ifeq ($(LANE_RATE),64.0_GT/s)
@@ -182,6 +184,22 @@ endif
 # module. The cpm6_qdma in the Vivado 2026.2 IP catalog is revision 1.
 CPM6_QDMA_REV ?= 1
 
+# Logical NoC sim model connection. Vivado generates xlnoc_top.v for this
+# project's own NoC, with hierarchical paths that start at the block design
+# wrapper (ctrl1_qdma_st_ep). xlnoc_connect_gen.v is that file with the
+# wrapper name replaced by `XLNOC_DUT_INST (the DUT instance in tb_top), so it
+# matches whatever NoC the design has.
+XLNOC_BD_TOP  := ctrl1_qdma_st_ep
+XLNOC_TOP_V   := $(firstword $(wildcard $(PROJ_ROOT)/*.srcs/sources_1/common/hdl/xlnoc_top.v))
+XLNOC_CONNECT := xlnoc_connect_gen.v
+
+$(XLNOC_CONNECT): $(XLNOC_TOP_V)
+	@if [ -z "$(XLNOC_TOP_V)" ]; then \
+	    echo ""; echo "ERROR: xlnoc_top.v not found under $(PROJ_ROOT)/*.srcs/sources_1/common/hdl"; echo ""; exit 1; \
+	fi
+	sed -e 's/^module xlnoc_top/module xlnoc_connect/' \
+	    -e 's/\b$(XLNOC_BD_TOP)\./`XLNOC_DUT_INST./g' $(XLNOC_TOP_V) > $@
+
 ## ----------------------------------------------------------------------------
 ## Compilation defines
 ## ----------------------------------------------------------------------------
@@ -200,9 +218,8 @@ CDEF := +define+CPM6_VIVADO         \
 
 CDEF += +define+CPM6_QDMA_TOP_WRAPPER=cpm6_qdma_v1_0_$(CPM6_QDMA_REV)_top_wrapper
 
-## +define+VCS_SIM / +define+QUESTA_SIM select simulator-specific ifdef gates
-## in the testbench (e.g. a Questa-only workaround for a monitor agent that
-## hits a simulator limitation that does not reproduce under VCS).
+## +define+VCS_SIM / +define+QUESTA_SIM select simulator-specific code in the
+## testbench (aximon_agent.sv, tb_env.sv, ctrl1_st qdma_base_test.sv).
 ifeq ($(SIM),vcs)
   CDEF += +define+VCS_SIM
 else ifeq ($(SIM),questa)
@@ -259,9 +276,10 @@ h help:
 	@echo "   3. Set CPM6 Secure IP   : setenv CPM6_SECUREIP <path>"
 	@echo "                              (download separately, see README)"
 	@echo "   4. Create project from CED in Vivado (set target_simulator to match SIM)"
-	@echo "   5. Set Compiled Libraries Dir in Vivado (2026.1 clibs) -- for SIM=questa,"
+	@echo "   5. Set Compiled Libraries Dir in Vivado (libraries for the Vivado version in use) -- for SIM=questa,"
 	@echo "                              also: setenv QUESTA_COMPILED_LIBS <same dir>"
-	@echo "   6. Run launch_simulation -scripts_only in Vivado"
+	@echo "   6. Creating the project generates compile.sh; no launch_simulation step is needed"
+	@echo "                              for SIM=vcs (SIM=questa: see README.md, Simulating with Questa)"
 	@echo ""
 	@echo " Targets:"
 	@echo "   make cos      - Compile + Optimize + Simulate"
@@ -306,7 +324,7 @@ cos: c o s
 ## COMPILE
 ## ---------------------------------------------------------------------------
 ifeq ($(SIM),vcs)
-c compile: _check_env _check_vivado
+c compile: _check_env _check_vivado $(XLNOC_CONNECT)
 	@echo ""
 	@echo "=== COMPILE STEP 1/3: UVM + uvma_agents Libraries ==="
 	@if [ ! -d $(CLIBS)/uvm ]; then \
@@ -426,7 +444,7 @@ UVM_HOME_QUESTA := $(QUESTA_HOME)/verilog_src/uvm-1.1d/src
 ## - Vivado's Questa compile.sh, unlike its VCS sibling, never compiles the
 ##   "glbl" module it still generates as a plain source file, so vopt's
 ##   bare `glbl` reference below otherwise fails to find it.
-c compile: _check_env _check_vivado
+c compile: _check_env _check_vivado $(XLNOC_CONNECT)
 	@echo ""
 	@echo "=== COMPILE STEP 1/4: UVM + Avery + uvma_agents Libraries ==="
 	@if [ ! -d $(CLIBS)/uvm ]; then \
@@ -666,7 +684,7 @@ s sim: _check_env _check_simv _check_setup
 	@cp $(VIVADO_SIM)/*.cdo $(VIVADO_SIM)/.. 2>/dev/null || true
 	@cp $(VIVADO_SIM)/*.mem $(VIVADO_SIM)/.. 2>/dev/null || true
 	cd $(VIVADO_SIM) && \
-	CDOUTIL_PATH="$${CDOUTIL_PATH}/unwrapped/lnx64.o" \
+	CDOUTIL_PATH="$${XILINX_VIVADO}/bin/unwrapped/lnx64.o" \
 	vsim -64 -batch \
 	    -suppress vsim-7033 -suppress vsim-3839 \
 	    -work work ctrl1_qdma_st_ep_opt \
@@ -697,7 +715,7 @@ smoke:
 ## CLEAN
 ## ---------------------------------------------------------------------------
 clean cln:
-	@rm -f *.log *.cdo *.mem uclirun.do ucli.key simv vc_hdrs.h novas* waves.fsdb inter.vpd
+	@rm -f *.log *.cdo *.mem uclirun.do ucli.key simv vc_hdrs.h novas* waves.fsdb inter.vpd $(XLNOC_CONNECT)
 	@rm -rf csrc simv.daidir workvcs verdi_config_file
 	@echo "Cleaned simulation outputs"
 
@@ -712,7 +730,7 @@ fullclean:
 	@echo "======================================================="
 	@rm -rf workvcs sim_setup.setup clibs/uvm
 	@rm -rf simv simv.daidir simv.vdb csrc verdiLog
-	@rm -f *.log *.cdo *.mem uclirun.do ucli.key vc_hdrs.h novas* waves.fsdb inter.vpd
+	@rm -f *.log *.cdo *.mem uclirun.do ucli.key vc_hdrs.h novas* waves.fsdb inter.vpd $(XLNOC_CONNECT)
 	@find . -maxdepth 1 -type d -name "test_*" -exec rm -rf {} + 2>/dev/null || true
 	@echo "Full clean complete"
 
@@ -746,6 +764,8 @@ _check_env:
 	    echo ""; echo "ERROR: AVERY_SIM not set. Set up the Avery PCIe VIP (see README.txt)."; echo ""; exit 1; fi
 	@if [ -z "$(VCS_HOME)" ]; then \
 	    echo ""; echo "ERROR: VCS_HOME not set. Set up VCS (see README.txt)."; echo ""; exit 1; fi
+	@if [ -z "$(XILINX_VIVADO)" ]; then \
+	    echo ""; echo "ERROR: XILINX_VIVADO not set. Set up Vivado (source its settings64 script)."; echo ""; exit 1; fi
 	@if [ -z "$(CPM6_SECUREIP)" ]; then \
 	    echo ""; echo "ERROR: CPM6_SECUREIP not set."; \
 	    echo "       Download CPM6 Secure IP and set: setenv CPM6_SECUREIP <path>"; echo ""; exit 1; fi
@@ -756,7 +776,7 @@ _check_env:
 _check_vivado:
 	@if [ ! -f "$(VIVADO_SIM)/compile.sh" ]; then \
 	    echo ""; echo "ERROR: compile.sh not found."; \
-	    echo "       Run launch_simulation -scripts_only in Vivado first."; echo ""; exit 1; fi
+	    echo "       Create the Vivado project from the CED first (this generates compile.sh)."; echo ""; exit 1; fi
 
 _check_simv:
 	@if [ ! -f "simv" ]; then \
@@ -774,6 +794,8 @@ _check_env:
 	    echo ""; echo "ERROR: AVERY_PCIE not set. Set up the Avery PCIe VIP (see README.txt)."; echo ""; exit 1; fi
 	@if [ -z "$(QUESTA_HOME)" ]; then \
 	    echo ""; echo "ERROR: QUESTA_HOME not set. Set up Questa (see README.txt)."; echo ""; exit 1; fi
+	@if [ -z "$(XILINX_VIVADO)" ]; then \
+	    echo ""; echo "ERROR: XILINX_VIVADO not set. Set up Vivado (source its settings64 script)."; echo ""; exit 1; fi
 	@if [ -z "$(CPM6_SECUREIP)" ]; then \
 	    echo ""; echo "ERROR: CPM6_SECUREIP not set."; \
 	    echo "       Download CPM6 Secure IP and set: setenv CPM6_SECUREIP <path>"; echo ""; exit 1; fi
@@ -789,7 +811,8 @@ _check_env:
 _check_vivado:
 	@if [ ! -f "$(VIVADO_SIM)/compile.sh" ]; then \
 	    echo ""; echo "ERROR: compile.sh not found."; \
-	    echo "       Run launch_simulation -scripts_only in Vivado first."; echo ""; exit 1; fi
+	    echo "       Set target_simulator to Questa and run launch_simulation -scripts_only"; \
+	    echo "       in Vivado first (see README.md, Simulating with Questa)."; echo ""; exit 1; fi
 
 ## "work" is never explicitly mapped in modelsim.ini (there is no bare
 ## `work = ...` entry), so vopt/vsim's own `-work work` falls back to

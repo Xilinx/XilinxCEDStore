@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 //-CFLAGS -DVCS
 
 +define+AVERY_UVM

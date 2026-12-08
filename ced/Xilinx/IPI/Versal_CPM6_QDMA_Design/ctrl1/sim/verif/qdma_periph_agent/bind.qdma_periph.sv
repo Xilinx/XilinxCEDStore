@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 `timescale 1ns/1ps
 // bind.qdma_periph.sv — Bind QDMA periphery monitor to the cpm6_qdma BD wrapper
 //
@@ -424,13 +441,11 @@ module bind_qdma_periph
    assign qdma_periph_if_inst.msix_vfunc_num    = cpm6_qdma_0_PCIE_MSIX_vfunc_num;
 
    // ----------------------------------------------------------------
-   // Config DB and debug probe
+   // Config DB
    // ----------------------------------------------------------------
    initial begin
       uvm_pkg::uvm_config_db#(virtual qdma_periph_if)::set(
          null, "*", "vif_qdma_periph", qdma_periph_if_inst);
-      $display("[BIND_DBG] %0t bind_qdma_periph: instantiated, config_db set", $time);
-      #1;
    end
 
 endmodule : bind_qdma_periph

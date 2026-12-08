@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // Note: this file is `included inside proj_test_pkg -- don't import it separately.
 //
 // dma_req_processor tracks H2C/C2H DMA completion (qid_cmp_cnt), MSI-X TLP
@@ -384,7 +401,7 @@ class dma_req_processor extends uvm_component;
         (($time - last_fsm_activity_time) >= STALL_LIMIT) ? "STALE (>= STALL_LIMIT, no recent FSM activity -- likely genuinely stalled)"
                                                             : "recent FSM activity within stall window (busy but stuck, not dead)");
     end
-    // last_mmio_time: printed only when non-zero (not wired in this testbench).
+    // last_mmio_time: printed only when non-zero.
     if (last_mmio_time != 0) begin
       $fdisplay(log_fd,
         "#   last_mmio_time=%0t  (%0t ago vs STALL_LIMIT=%0t)  %s",
@@ -789,7 +806,7 @@ class dma_req_processor extends uvm_component;
   endfunction
 
   // --- try_complete_h2c -------------------------------------------------------
-  // Completion gate for H2C: byte-count alone no longer drives qid_cmp_cnt.
+  // Completion gate for H2C: byte count alone does not drive qid_cmp_cnt.
   // THREE conditions, ALL required:
   //   (1) BYTES     - host-side MRD byte count matches the expected total
   //                   (h2c_host_done, set at the byte-count site)
@@ -927,11 +944,8 @@ class dma_req_processor extends uvm_component;
   // started, and that condition survives a second confirmation check one
   // STALL_LIMIT/2 later.
   //
-  // Replaces an earlier TLP-only form with no hold-off, which fired on a single
-  // stale TLP timestamp even while wb_mwr_count (a genuine cross-direction,
-  // cross-queue liveness signal) may still have been advancing -- a
-  // false-positive class fixed by adding the wb_mwr_count hold-off plus a
-  // second look before fataling. This watchdog is
+  // The wb_mwr_count hold-off and the second check stop a single stale TLP
+  // timestamp from firing the watchdog while writebacks still advance. This watchdog is
   // deliberately generic (any DMA-related activity at all counts as progress)
   // and runs alongside the separate, qid_cmp_cnt-specific DMA_COMPLETION_WATCHDOG
   // below -- the two are independent checks, not alternates.
@@ -1004,7 +1018,7 @@ class dma_req_processor extends uvm_component;
         if (test_done) break;
         // Descriptor-status writeback counts as pending data-transfer work.
         // A queue is not complete until its writebacks land, and those drain
-        // serially through the single WB HDMA channel, so a run can
+        // serially, so a run can
         // legitimately go longer than STALL_LIMIT between QUEUE completions
         // while writebacks advance steadily.
         if (wb_mwr_count != last_wb_cnt) begin
@@ -1227,7 +1241,7 @@ class dma_req_processor extends uvm_component;
             // The DUT sends a PCIe MWr to the host MSI-X vector table entry
             // after each queue completion.  Address format programmed by
             // TSK_PROGRAM_MSIX_VEC_TABLE:
-            //   msix_host_base = H2C_DAT_SRC_ADDR + H2C_DAT_SIZE  (= 0x000B_1000)
+            //   msix_host_base = H2C_DAT_SRC_ADDR + H2C_DAT_SIZE
             //   addr[31:0]  = msix_host_base + fnc*MSIX_VEC_PER_FNC*4 + vec*4
             //                 (vec = 1 for H2C, 2 for C2H; each function gets
             //                 its own MSIX_VEC_PER_FNC*4-byte block so two
@@ -1236,11 +1250,9 @@ class dma_req_processor extends uvm_component;
             //   addr[63:32] = 0 (fixed; addr_hi is always 0 for 32-bit MSI-X)
             //   data[31:0]  = 0xFACE0000 + vec  (programmed by TSK_PROGRAM_MSIX_VEC_TABLE line: data = 32'hFACE0000 + i)
             // MSI-X address verified (fnc+vec from addr offset); data matches
-            // programmed vector table value. The address window below must
-            // span every function's block, not just fnc=0's -- a narrower
-            // window here previously meant fnc>0's MSI-X writes never matched
-            // this branch at all and fell through to be misclassified as
-            // descriptor-writeback or unknown MWR.
+            // programmed vector table value. The address window spans every function's
+            // block; otherwise MSI-X writes from fnc>0 would be misclassified as
+            // descriptor writeback or unknown MWr.
             end else if (tr.addr >= (H2C_DAT_SRC_ADDR + H2C_DAT_SIZE) &&
                          tr.addr <  (H2C_DAT_SRC_ADDR + H2C_DAT_SIZE +
                                      longint'(MAX_MSIX_FNC) * MSIX_VEC_PER_FNC * 4)) begin

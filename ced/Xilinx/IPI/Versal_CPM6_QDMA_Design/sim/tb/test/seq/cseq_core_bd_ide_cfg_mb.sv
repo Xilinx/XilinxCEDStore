@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class cseq_core_bd_ide_cfg_mb extends cseq_core_doe_discovery_cfg_mb;
 
   `uvm_object_utils(cseq_core_bd_ide_cfg_mb)

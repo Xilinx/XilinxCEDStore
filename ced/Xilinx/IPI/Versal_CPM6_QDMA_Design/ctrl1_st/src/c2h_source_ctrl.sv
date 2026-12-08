@@ -1,11 +1,12 @@
 //Copyright 2022-2026 Advanced Micro Devices, Inc. All Rights Reserved.
+//Portions of this file consist of AI-generated content.
 //=============================================================================
 //c2h_source_ctrl.sv
 //
 //C2H data source controller for one C2H port.  Software starts a burst of
 //packets for one queue through the configuration block (c2h_source_cfg):
 //the queue (QID), the number of packets (NUM_PKT) and the packet length
-//(PKT_BYTES) are written first, then START.  The controller sends NUM_PKT
+//(LEN) are written first, then START.  The controller sends NUM_PKT
 //packets to that queue, one after another, and returns to idle.
 //
 //Packet generation is independent of the descriptors the host has posted.

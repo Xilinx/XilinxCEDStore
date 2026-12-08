@@ -1,3 +1,4 @@
+// Portions of this file consist of AI-generated content.
 
 `include "tb_params_pkg.svh"
 

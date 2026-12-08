@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 // Summary: Sequence of CXL.cache and CXL.memory transactions.
 // Description: written for both CXL.cache and CXL.mem transactions, currently restricted to CXL.mem.
 //    Initial Controls in the sequence include:

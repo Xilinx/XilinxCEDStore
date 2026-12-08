@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // Note: this file is included within proj_test_pkg; do not import that package here
 typedef class qdma_base_test;
 typedef class dma_req_processor;
@@ -94,7 +111,7 @@ class dma_req_processor extends uvm_component;
   endfunction
   int unsigned byte_cnt_q[bit [10:0]];         // explicit per-qid override (unused by default)
   bit [63:0]   poll_qid_mask = 64'h0;          // bit q set => qid q POLLS (no interrupt expected)
-  // Absolute qids are function-derived (hw_qid = qid + q_base; VF0 is qid 33), so a
+  // Absolute qids are function-derived (hw_qid = qid + q_base), so a
   // fixed bitmask cannot be written without knowing the base -- and a mask that
   // matches nothing is a test that silently exercises nothing. poll_every_n selects
   // by POSITION instead: qids where (q % n) != 0 poll. Robust to any base.
@@ -619,12 +636,10 @@ class dma_req_processor extends uvm_component;
       // for completion-ring/DRV_SEQ tests. Scoped to driver-registered queues
       // (drv_exp_pkts.exists) -- MM's own flow never populates drv_exp_pkts
       // and is unaffected. Does NOT touch c2h_wb_status_cidx/pidx/evt_cnt --
-      // those are owned by the legacy host-memory-writeback match below,
-      // which independently calls try_complete_c2h on its own regular
-      // cadence; writing to them here previously caused a false "C2H WB CIDX
-      // REGRESSION" by racing two independent sources against one field. The
-      // direct call here is a same-cycle fast path if that path's own values
-      // are already populated; the legacy path's next firing is the fallback.
+      // those are owned by the host-memory-writeback match below, which calls
+      // try_complete_c2h on its own cadence; writing them from two sources would
+      // race and raise a false "C2H WB CIDX REGRESSION". The direct call here is a
+      // same-cycle fast path; the host-memory-writeback match is the fallback.
       if (drv_exp_pkts.exists(q) && !c2h_host_done.exists(q) &&
           cmpt_entry_cnt[q] == drv_exp_pkts[q]) begin
         c2h_host_done[q]    = 1'b1;
@@ -749,10 +764,8 @@ class dma_req_processor extends uvm_component;
 
   // Descriptor-status writeback progress counter, read by DMA_COMPLETION_WATCHDOG.
   // Incremented on every DSC_WB_MWR (both directions). A writeback in flight IS
-  // pending data-transfer work: the QDMA writeback path serialises every queue's
-  // descriptor status through ONE dedicated HDMA channel, so a doorbell +
-  // poll-for-done round trip per 8-byte MWR means a full drain can exceed
-  // STALL_LIMIT while the DUT is healthy and making steady forward progress.
+  // pending data-transfer work: descriptor-status writebacks drain serially, so
+  // a full drain can exceed STALL_LIMIT while the DUT makes steady progress.
   int unsigned wb_mwr_count = 0;
 
   // WB destination-address scoreboard (pass condition 3b).
@@ -1141,8 +1154,7 @@ class dma_req_processor extends uvm_component;
       (($time - last_mmio_time) >= STALL_LIMIT) ? "STALE (>= STALL_LIMIT, no recent host register access)"
                                                   : "recent host register access within stall window");
     // Writeback progress. If this is non-zero and still climbing, the DUT is
-    // draining, not hung -- the queue simply has not finished. All writebacks
-    // serialise through one HDMA channel, so the drain is slow by construction.
+    // draining, not hung. Writebacks drain serially, so the drain is slow.
     $fdisplay(log_fd,
       "#   wb_mwr_count=%0d  (descriptor-status writebacks seen; watchdog treats a rising count as pending transfer work and HOLDS OFF the fatal)",
       wb_mwr_count);
@@ -1610,9 +1622,8 @@ class dma_req_processor extends uvm_component;
         // never re-wakes on its own when PL-side data is the LAST condition to
         // land for the final qid, so this is the only place that can notice
         // completion in that case. It must go through the SAME wb_drain_spawned
-        // guard and drain-wait as the main loop's completion check -- setting
-        // test_done directly here bypassed the drain wait entirely and could
-        // double-fire done_ev if the main loop's own check also ran.
+        // guard and drain-wait as the main loop's completion check; setting test_done
+        // directly here would bypass the drain wait and could double-fire done_ev.
         if ((qid_cmp_cnt > 0) && (qid_cmp_cnt == qid_in_test) && !wb_drain_spawned) begin
           wb_drain_spawned   = 1;
           dma_last_done_time = $time;
@@ -2107,7 +2118,7 @@ class dma_req_processor extends uvm_component;
             log_event("H2C_DSC_FETCH", dsc_qid, tr.addr,
                       bytes_this_tlp, 0, 0, 0, "");
             `uvm_info("DMA_SCOREBOARD",
-              $sformatf("dsc fetch detected for qid=%0d, number of bytes=%0d, number of descripters fetched=%0d",
+              $sformatf("dsc fetch detected for qid=%0d, number of bytes=%0d, number of descriptors fetched=%0d",
                          dsc_qid, h2c_dsc_fetch_bytes[dsc_qid], h2c_dsc_fetch_cnt[dsc_qid]), UVM_MEDIUM)
 
           // -- C2H descriptor fetch -----------------------------------------
@@ -2121,7 +2132,7 @@ class dma_req_processor extends uvm_component;
             log_event("C2H_DSC_FETCH", dsc_qid, tr.addr,
                       bytes_this_tlp, 0, 0, 0, "");
             `uvm_info("DMA_SCOREBOARD",
-              $sformatf("dsc fetch detected for qid=%0d, number of bytes=%0d, number of descripters fetched=%0d",
+              $sformatf("dsc fetch detected for qid=%0d, number of bytes=%0d, number of descriptors fetched=%0d",
                          dsc_qid, c2h_dsc_fetch_bytes[dsc_qid], c2h_dsc_fetch_cnt[dsc_qid]), UVM_MEDIUM)
 
           // -- H2C data DMA read --------------------------------------------
@@ -2772,12 +2783,11 @@ class dma_req_processor extends uvm_component;
         $sformatf("H2C ST data FAIL: %0d queue(s) completed host-side MRD but 0 packets received on PL-side AXI-Stream interface",
                    h2c_host_done.size()))
 
-    // Condition 3: writeback-engine completion events come from a monitor that
-    // is not part of this testbench. The host-visible writeback checks (3b, 7)
-    // below still cover every completed queue.
+    // Condition 3 (writeback-engine completion) is not checked; checks 3b and 7
+    // below cover the host-visible writeback.
     if (qid_cmp_cnt > 0)
       `uvm_info("DMA_SCOREBOARD",
-        $sformatf("WB packets NOT OBSERVED: writeback-engine completion events are not monitored in this testbench (%0d completed queues)",
+        $sformatf("WB packets NOT OBSERVED: writeback-engine completion is not checked (%0d completed queues)",
                    qid_cmp_cnt), UVM_NONE)
 
     // Condition 3b: Per-slot WB destination-address check.
@@ -3049,10 +3059,9 @@ class dma_req_processor extends uvm_component;
                      c2h_msix_cnt, exp_c2h, poll_c2h))
     end
 
-    // Condition 4b: per-queue MSI-X attribution needs internal monitors that are
-    // not part of this testbench.
+    // Condition 4b: per-queue MSI-X attribution is not checked.
     `uvm_info("DMA_SCOREBOARD",
-      "MSI-X QID check NOT OBSERVED: per-queue interrupt attribution is not monitored in this testbench", UVM_NONE)
+      "MSI-X QID check NOT OBSERVED: per-queue interrupt attribution is not checked", UVM_NONE)
 
     // -- Log file summary ------------------------------------------------------
     if (log_fd != 0) begin

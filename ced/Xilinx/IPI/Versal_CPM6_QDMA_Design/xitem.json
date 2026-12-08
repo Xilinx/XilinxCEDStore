@@ -6,7 +6,7 @@
             "name": "cpm6_qdma",
             "display": "Versal CPM6 QDMA Design",
             "revision": "1.0",
-            "description": "Versal CPM6 QDMA Design supporting Controller1 configuration, PCIe Gen6 X2.",
+            "description": "Versal CPM6 QDMA Design supporting Controller1 configuration, PCIe Gen6 X2/X8.",
             "company": "xilinx.com",
             "company_display": "Xilinx",
             "author": "AMD",

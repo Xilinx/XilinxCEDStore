@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class cseq_core_doe_discovery_cfg_mb extends cseq_cpm6_pcie_core_isr_src;
 
   `uvm_object_utils(cseq_core_doe_discovery_cfg_mb)

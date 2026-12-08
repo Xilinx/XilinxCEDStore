@@ -1,3 +1,5 @@
+Portions of this file consist of AI-generated content.
+
 ================================================================================
   Versal CPM6 QDMA Gen6 PIPE Simulation -- CTRL1 EP
   Controller: CTRL1 only (Endpoint)
@@ -10,7 +12,7 @@ Steps to run CPM6 QDMA (CTRL1) simulation
     your PATH environment variable so that they can be accessed from CED Simulation scripts and add
     the necessary licenses or point to the license servers needed to access them as explained in
     their respective manuals.
-    a. Vivado            - 2026.1.1
+    a. Vivado            - 2026.2
     b. VCS / Verdi       - X-2025.06-SP2 (Verdi 2025.06-SP2-2 optional, waveforms)
     c. UVM Library       - 1.1
     d. Avery PLI         - 2025.3_1, from the version-matched bundle (see step 3a)
@@ -31,10 +33,9 @@ Steps to run CPM6 QDMA (CTRL1) simulation
          tcsh: setenv AVERY_PLI <path to avery pli install>
          bash: export AVERY_PLI=<path to avery pli install>
 
-       IMPORTANT: AVERY_PLI must come from the same bundle as AVERY_PCIE and
-       AVERY_SIM -- i.e. the avery_pli-<ver> that sits alongside
-       apcievip-<ver> in the auciexactor tree, not a standalone
-       avery/pli/avery_pli-<ver> install. A mismatched PLI -- or a dead
+       IMPORTANT: AVERY_PLI must be the avery_pli-<ver> from the same Avery bundle
+       as AVERY_PCIE and AVERY_SIM, not a separately installed PLI of another
+       version. A mismatched PLI -- or a dead
        entry in SALT_LICENSE_SERVER / MGLS_LICENSE_FILE -- stops the Avery
        license client completing feature checkout, and the run then stalls
        silently: tracker_*.log files stay at 0 bytes, no avypcie banner is
@@ -160,6 +161,10 @@ and/or VF functions. Default and preferred mode is POLL (+IRQ_EN=0); interrupt
 mode (+IRQ_EN=1) is not supported when VFs are in use. See the test file header
 for the full plusarg list(NUM_PF_TEST/NUM_VF_TEST/NUM_Q_TEST/PIDX/DMA_BYTE_CNT/DIRECTION/
 NUM_DMA_PORTS), and pass them via PARG_EXTRA as shown in step 5.
+
+test_qdma_ide_basic -- establishes a Link IDE stream, then runs
+test_qdma_h2c_c2h_mm_Mfnc_MQ over it with the same plusargs. Use it on designs
+generated with IDE.
 
 test_qdma_mem_tlps -- writes five data patterns to the QDMA global scratch
 register (PF0 BAR1 + 0x244) with PCIe memory-write TLPs, reads each back with a

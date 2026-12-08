@@ -1,10 +1,27 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // qdma_user_monitor.sv — UVM monitor for H2C AXI4-Stream output.
 //
 // Observes H2C AXI4-Stream beats, drives h2c_tready=1 (always-accept),
 // assembles per-packet qdma_user_transaction objects, and broadcasts them
 // via analysis port to the scoreboard.
 //
-// Log rule: immediate $fdisplay+$fflush only.
+// Each log line is flushed immediately.
 
 class qdma_user_monitor extends uvm_monitor;
   `uvm_component_utils(qdma_user_monitor)

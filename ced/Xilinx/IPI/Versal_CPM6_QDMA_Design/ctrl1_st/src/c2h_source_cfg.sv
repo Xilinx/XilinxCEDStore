@@ -1,6 +1,20 @@
-// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-// SPDX-License-Identifier: MIT
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
 //
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // =============================================================================
 // c2h_source_cfg.sv
 //
@@ -81,7 +95,7 @@
 //                         2 length not a multiple of 64, 3 too many
 //                         descriptors for MAX_DSC, 4 MAX_DSC out of range or
 //                         below a port's descriptor count, 5 partial write,
-//                         6 port busy (QID, NUM_PKT, PKT_BYTES or START
+//                         6 port busy (QID, NUM_PKT, LEN or START
 //                         while a burst is in progress)
 //                         [15:8] word offset, [31:16] written data[15:0]
 //                         Writing 1 to bit 0 clears the whole register.
@@ -257,7 +271,7 @@ module c2h_source_cfg #(
    // ==========================================================================
    // Write decode: accept or reject, and the reason for a reject
    // ==========================================================================
-   logic                           wr_pkt;        // a LEN/PKT_BYTES register (port 0 or 1-3)
+   logic                           wr_pkt;        // a LEN register (port 0 or 1-3)
    logic                           wr_cnt;        // a PKT_CNT register (port 0 or 1-3)
    logic                           wr_qid;        // a QID register (port 0 or 1-3)
    logic                           wr_num;        // a NUM_PKT register (port 0 or 1-3)

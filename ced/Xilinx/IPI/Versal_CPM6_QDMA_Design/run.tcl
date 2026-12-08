@@ -1,5 +1,6 @@
 # ########################################################################
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+# Portions of this file consist of AI-generated content.
 # Licensed under the Apache License, Version 2.0
 # ########################################################################
 proc replace_file_contents {file string_map} {    
@@ -28,11 +29,21 @@ proc createDesign {design_name options} {
   # CPM6_CTRL1_LINK_WIDTH) and written to defines.sv as LINK_WIDTH.
   set link_width  [get_opt $options CTRL_LINK_WIDTH "X2"]
   set link_width_int [string index $link_width end]
+  set ddr_enabled [get_opt $options DDR_EN "false"]
+  set ide_enabled [get_opt $options IDE "false"]
+  if { [string is true -strict $ide_enabled] } { set ddr_enabled true }
+  if { $dma_mode eq "Streaming" && ([string is true -strict $ide_enabled] || [string is true -strict $ddr_enabled]) } {
+    puts "WARNING: IDE and DDR_EN are not available with the Streaming DMA mode; ignoring them"
+    set ide_enabled false
+    set ddr_enabled false
+  }
 
   puts "INFO: Controller Config = $ctrl_config"
   puts "INFO: DMA Mode          = $dma_mode"
   puts "INFO: PCIe Lane Rate    = $lane_rate"
   puts "INFO: PCIe Link Width   = $link_width"
+  puts "INFO: DDR Enabled       = $ddr_enabled"
+  puts "INFO: IDE Enabled       = $ide_enabled"
 
   # ----------------------------------------------------------------
   # Set sub-design directory and top module based on controller config
@@ -65,6 +76,7 @@ proc createDesign {design_name options} {
   puts $fd "package qdma_link_pkg;"
   puts $fd "    parameter LINK_WIDTH = $link_width_int;"
   puts $fd "    parameter LANE_RATE = \"$lane_rate\";"
+  puts $fd "    parameter IDE_EN = [expr {[string is true -strict $ide_enabled] ? 1 : 0}];"
   puts $fd "endpackage"
   close $fd
   puts "INFO: defines.sv updated in project with width = $link_width_int"
@@ -80,11 +92,17 @@ proc createDesign {design_name options} {
 
   set_property -name "top" -value $g_top -objects $src_fileset
 
+  if { [string is true -strict $ddr_enabled] } {
+    set_property verilog_define {DDR_EN} $src_fileset
+    puts "INFO: verilog_define DDR_EN set on sources_1"
+  }
+
   # Create sim_1 fileset
   if {[string equal [get_filesets -quiet sim_1] ""]} {
     create_fileset -simset sim_1
   }
   set obj_sim_fileset [get_filesets sim_1]
+  if { [string is true -strict $ddr_enabled] } { set_property verilog_define {DDR_EN} $obj_sim_fileset }
 
   ##################################################################
   # DESIGN PROCs — source the correct BD TCL

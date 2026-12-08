@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 // Summary: Sequence of CXL.cache and CXL.memory transactions specific to the Avery VIP
 // Description: extends the base cxl sequence and adds a convert and send task only.
 class seq_cxl_cachemem_reqrwd_avery_rand extends seq_cxl_base;

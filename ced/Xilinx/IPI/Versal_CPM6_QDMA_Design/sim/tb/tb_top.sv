@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 `ifdef CPM6_RTL
  `include "cpm6_demux_sel_if.sv"
  `include "xil_cpm6_cdo_loader_sim.sv"

@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 package shim_enum_pkg;
 
   import shim_caps_pkg::*;

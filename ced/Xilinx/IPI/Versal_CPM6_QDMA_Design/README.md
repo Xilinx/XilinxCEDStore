@@ -9,7 +9,7 @@
 | **Example Type** | IP Example Design (CED) |
 | **Target Audience** | Verification/FPGA engineers validating the CPM6 QDMA IP core's multi-queue DMA datapath |
 | **Devices Supported** | Versal devices with CPM6 hard IP (`vsvc3340` package family) -- `xc2vp3602-vsvc3340-2MHP-e-S` |
-| **Tools Required** | Vivado 2026.1.1, VCS/Verdi X-2025.06-SP2 with UVM 1.1, Avery PLI/apci-xactor 2025.3_1, CPM6 Secure IP package |
+| **Tools Required** | Vivado 2026.2, VCS/Verdi X-2025.06-SP2 with UVM 1.1, Avery PLI/apci-xactor 2025.3_1, CPM6 Secure IP package |
 | **Simulators Validated** | VCS (waveform viewing via Verdi) |
 | **Board Part** | None selected in the Vivado project -- the design targets the supported part directly. The CPM6 configuration is set up for the VPK360 board (`CPM6_BOARD=VPK360`), so GT lanes and PERST are allocated as per the VPK360 schematic -- see [Board Configuration](#board-configuration) |
 | **Key Features Shown** | Multi-queue H2C/C2H MM or stream DMA via `cpm6_qdma_v1_0`'s descriptor-ring engine, SR-IOV (8 VFs behind 1 PF), PCIe Gen6 X2 or X8 link, POLL mode |
@@ -53,7 +53,7 @@ The CPM6 hard IP is currently configured to allocate PCIe lanes and PERST as per
 CONFIG.CPM6_CONFIG(CPM6_BOARD) {VPK360}
 ```
 
-With the board selected in the CPM6 configuration, the GT lane assignment and the PERST pin follow the VPK360 board connections for whichever link width is configured -- including widths narrower than the board's full lane count, such as this CED's fixed X2 link. Only the CPM6 configuration is board-aware: no Vivado board part is selected for the project, and the design targets the supported part directly.
+With the board selected in the CPM6 configuration, the GT lane assignment and the PERST pin follow the VPK360 board connections for whichever link width is configured -- including widths narrower than the board's full lane count, such as an X2 link. Only the CPM6 configuration is board-aware: no Vivado board part is selected for the project, and the design targets the supported part directly.
 
 ## Choosing a Configuration
 
@@ -65,6 +65,23 @@ These are the only options presented at generation time; everything else in the 
 | Link Speed | `CTRL_LANE_RATE.VALUE` | `64.0_GT/s`, `32.0_GT/s`, `16.0_GT/s` | `64.0_GT/s` |
 | DMA mode | `DMA_MODE.VALUE` | `Memory_Mapped`, `Streaming` | `Memory_Mapped` |
 | Link width | `CTRL_LINK_WIDTH.VALUE` | `X2`, `X8` | `X2` |
+| IDE (Integrity and Data Encryption) | `IDE.VALUE` | `true`, `false` | `false` |
+| Use DDR | `DDR_EN.VALUE` | `true`, `false` | `false` |
+
+`IDE` and `DDR_EN` are available on the VPK360 part (`vsvc3340`) with the `Memory_Mapped` DMA mode only (they are greyed out and ignored for `Streaming`).
+
+### IDE and DDR
+
+`IDE` enables the CPM6 IDE capability and the Link and Selective IDE streams on Controller 1 (`CPM6_CTRL1_IDE_CAP_EN`,
+`CPM6_CTRL1_LINK_IDE_STREAM_EN`, `CPM6_CTRL1_SELECTIVE_IDE_STREAM_EN`; all 0 when `IDE` is off) and turns `DDR_EN` on.
+The SEC firmware on RPU R5_0 programs the IDE keys and reaches DDR through the NoC at 0x0.
+
+`DDR_EN` adds an LPDDR5 memory controller to the design's NoC, the LPDDR5 / `sys_clk0` ports and the DDR constraints
+(`platform/constrs`), and the SoC platform (`platform/run.tcl`) PS peripherals and PS ports. Without `IDE`/`DDR_EN` the generated
+design is unchanged except that the three CPM6 IDE properties are 0.
+
+`fw/` is a placeholder for the SEC firmware; the CED flow does not build it or include it in the PDI.
+
 
 The generated DUT top-level module is `ctrl1_qdma_ep` (Memory Mapped) or `ctrl1_qdma_st_ep` (Streaming).
 
@@ -100,7 +117,7 @@ This diagram shows the full UVM testbench stack and how it connects to the DUT b
 flowchart TB
     subgraph TBENV["UVM Testbench (tb_top / tb_env)"]
         AVERY["Avery PCIe VIP<br/>(shim_layer)<br/>Link Training, TLP Generation,<br/>Enumeration, Config Space Access"]
-        AMBA["Synopsys AMBA VIP<br/>(svt_axi_system_env)<br/>Emulates PS/PL AXI Fabric"]
+        AMBA["AXI monitor agents<br/>(aximon_agent on CPM PL-AXI and NoC ports)"]
         ELBIAgt["ELBI Agent<br/>(x2, one per controller)"]
         RESET["Reset Agents<br/>(PERST#, ARESETN)"]
         CLK["Clock Generation<br/>(emulates PS PLL)"]
@@ -109,7 +126,7 @@ flowchart TB
 
     subgraph IF["Interfaces"]
         PIPE["PIPE (Gen1-Gen6)"]
-        AXIIF["svt_axi_if"]
+        AXIIF["aximon_if"]
         ELBIIF["elbi_if"]
         RSTIF["reset_if"]
     end
@@ -135,10 +152,10 @@ flowchart TB
 ```
 
 The Avery PCIe VIP drives link training/enumeration/TLP generation over the PIPE interface
-into CPM6's PCIe core; the Synopsys AMBA VIP stands in for the PS/PL AXI fabric (no real PS
-is present in this testbench) and connects to CPM6-QDMA's AXI-PL ports; ELBI, reset, and
+into CPM6's PCIe core; the CIPS PS VIP drives the PS-side AXI (no real PS is present in this
+testbench) and aximon agents observe the CPM6 AXI-PL and NoC ports under VCS; ELBI, reset, and
 clock-generation agents provide the remaining sideband connections into CPM6 Secure IP. This
-CED ships the DMA test `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv` and a register-access test (see
+CED ships the DMA test `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv`, the IDE test `test_qdma_ide_basic` and a register-access test (see
 [Available Tests](#available-tests)), built on the generic `test_base`/`test_init`/`test_enum`/
 `base_ep_test` framework chain (`sim/tb/test/`).
 
@@ -229,10 +246,9 @@ The QDMA core's `dsc_ram_base_addr` (`0x201_0000_0000`) must match this aperture
 
 ### Prerequisites
 
-- Vivado 2026.1.1.
+- Vivado 2026.2.
 - VCS / Verdi -- X-2025.06-SP2 (Verdi 2025.06-SP2-2 optional, waveforms), or Siemens Questa
-  Advanced Simulator (Streaming configuration only -- see
-  [Simulating with Questa](#simulating-with-questa)).
+  Advanced Simulator (see [Simulating with Questa](#simulating-with-questa)).
 - UVM Library -- 1.1.
 - Avery PLI -- 2025.3_1.
 - Avery apci-xactor (PCIe VIP) -- 2025.3_1.
@@ -302,15 +318,18 @@ Simulation completes with `UVM_ERROR : 0` and `UVM_FATAL : 0` in the report summ
 
 ### Simulating with Questa
 
-The Streaming (`DMA_MODE.VALUE Streaming`) configuration's `sim/Makefile` also supports Siemens
+The `sim/Makefile` of both configurations (`Memory_Mapped` and `Streaming`) also supports Siemens
 Questa Advanced Simulator, selected with `SIM=questa` on every `make` invocation (default `SIM=vcs`
 if omitted).
 
-1. In step 3 above, set `target_simulator` to `Questa` instead of `VCS` before generating the
-   project (GUI: Project Settings, or Tcl: `set_property target_simulator Questa [current_project]`),
-   and point `compxlib.questa_compiled_library_dir` at your precompiled Questa simulation libraries
-   for the selected Vivado/Questa version (same idea as `VIVADO_CLIBS` for VCS, just the
-   Questa-specific property).
+1. Generate the project as in step 3 of [Generating the Example](#generating-the-example); this
+   produces the VCS scripts. Then, in the Vivado Tcl console, switch the project to Questa and
+   generate the Questa scripts:
+   ```
+   set_property target_simulator Questa [current_project]
+   set_property compxlib.questa_compiled_library_dir <path to Questa-compiled Xilinx simulation libraries> [current_project]
+   launch_simulation -scripts_only
+   ```
 2. Set up Questa instead of VCS: `QUESTA_HOME` (Questa install root) in place of `VCS_HOME`.
    `AVERY_PLI`/`AVERY_PCIE`/`CPM6_SECUREIP` are the same variables either way. Also set
    `QUESTA_COMPILED_LIBS` to the same directory used for `compxlib.questa_compiled_library_dir`
@@ -332,7 +351,9 @@ Simulation completes with `UVM_ERROR : 0` and `UVM_FATAL : 0` in the report summ
 
 #### Available Tests
 
-`test_qdma_h2c_c2h_mm_Mfnc_MQ` -- multi-queue, H2C+C2H MM DMA across PF and/or VF functions. It is configured entirely via plusargs (`NUM_PF_TEST`/`NUM_VF_TEST`/`NUM_Q_TEST`/`PIDX`/`DMA_BYTE_CNT`/`IRQ_EN`/`DIRECTION`/`NUM_DMA_PORTS`) -- see the header of `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv` for the full list. With no plusargs the test randomizes within a bounded range so a default run stays short; explicit plusargs override that range.
+This Memory_Mapped CED ships three test classes. `test_qdma_ide_basic` (the default with `IDE`) establishes a Link IDE stream and then runs the DMA test below over it with the same plusargs. `test_qdma_h2c_c2h_mm_Mfnc_MQ` -- multi-queue, H2C+C2H MM DMA across PF and/or VF functions. It is configured entirely via plusargs (`NUM_PF_TEST`/`NUM_VF_TEST`/`NUM_Q_TEST`/`PIDX`/`DMA_BYTE_CNT`/`IRQ_EN`/`DIRECTION`/`NUM_DMA_PORTS`) -- see the header of `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv` for the full list. With no plusargs the test randomizes within a bounded range so a default run stays short; explicit plusargs override that range.
+
+On a design generated with `IDE`, run `test_qdma_ide_basic`. Such a design starts with configuration request retry (CRS) enabled and has a DOE capability in its IDE capability chain; on hardware the SEC firmware clears CRS and answers DOE, and in simulation `test_qdma_ide_basic` does both before enumeration. `test_qdma_h2c_c2h_mm_Mfnc_MQ` on its own does not, so on an `IDE` design it stops at bus enumeration.
 
 `make smoke` runs this test with the default configuration.
 
@@ -419,3 +440,5 @@ Each simulation run writes the following files into its run directory under `<pr
 The `<n>` in `tracker_*_vip<n>.log` is the VIP port index. When the link or enumeration misbehaves, the
 `tracker_*` files are the place to start: `tracker_phy_vip<n>.log` for link training,
 `tracker_cfg_vip<n>.log` for enumeration, and `tracker_tl_vip<n>.log` for the DMA TLPs themselves.
+
+Portions of this file consist of AI-generated content.

@@ -1,5 +1,20 @@
-// (c) Copyright 2026 Advanced Micro Devices, Inc. All rights reserved.
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
 //
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // axi_pl_protocol_monitor.sv — Passive protocol/error checker for the
 // cpm_axi_pl AXI4 ports (PL0/PL1/PL3).
 //
@@ -101,7 +116,7 @@ class axi_pl_protocol_monitor extends uvm_monitor;
    int ar_logged    = 0;
 
    // --- B-vs-R BEAT COINCIDENCE ---------------------------------------------
-   // Read and write traffic of different HDMA channels share this port. When a
+   // Read and write traffic of different DMA channels share this port. When a
    // write response (B) is accepted in the same cycle as a read data beat (R),
    // the cycle is logged with both channels' tags, the R beat's index within its
    // burst, and how many write bursts the B's channel still has outstanding. A

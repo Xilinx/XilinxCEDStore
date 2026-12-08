@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class dut_config extends generic_config;
 
   `uvm_object_utils(dut_config)

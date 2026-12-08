@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 // This class encompasses all AMD to PCIe VIP shims so that a testbench
 // and tests are VIP agnostic
 

@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // Parametric H2C/C2H Streaming test — runs multiple PFs + VFs × QIDs with port_id cycling.
 //
 // Supports both H2C-ST and C2H-ST directions via +DIRECTION plusarg.
@@ -18,6 +35,7 @@
 //                                 up to 65536 with TEST_MODE=DRV_SEQ)
 //   +IRQ_EN=<0|1>                 MSI-X enable           (default: 0)
 //   +DIRECTION=<BOTH|H2C|C2H>    DMA direction          (default: H2C)
+//   +TEST_MODE=PERF              multi-queue throughput run
 //   +TEST_MODE=H2C_DRV_SEQ       driver-style H2C-ST request sequence
 //                                (+H2C_DRV_FRCD=<0|1>, +H2C_DRV_STEP_NS=<ns>)
 //   +TEST_MODE=C2H_DRV_SEQ       driver-style C2H-ST receive on one queue
@@ -28,7 +46,7 @@
 //                                (+DRV_NOTIFY=POLL|DIRECT, other +DRV_* knobs in
 //                                 qdma_st_drv_engine.svh); +PIDX = requests/packets per queue
 //   +DRV_NUM_REQ=<1..256>        DRV_SEQ only: requests per queue (each H2C write and
-//                                each C2H read, the apps' -c count); takes precedence
+//                                each C2H read); takes precedence
 //                                over +PIDX
 //   +NUM_DMA_PORTS=<1..4>         Ports for round-robin  (default: 2)
 //
@@ -290,7 +308,7 @@ class test_qdma_h2c_c2h_st_Mfnc_MQ extends qdma_base_test;
       `uvm_info("test_qdma_h2c_c2h_st_Mfnc_MQ", $sformatf("/****************/"), UVM_NONE)
 
       // ---------------------------------------------------------------
-      // TEST_MODE dispatch: +TEST_MODE=<mode> selects SLT test scenario.
+      // TEST_MODE dispatch: +TEST_MODE=<mode> selects the test scenario.
       // Default (no TEST_MODE) = ST bring-up flow.
       // ---------------------------------------------------------------
       begin
@@ -309,9 +327,6 @@ class test_qdma_h2c_c2h_st_Mfnc_MQ extends qdma_base_test;
               dma_req_proc.test_done = 1;
               dma_req_proc.done_ev.trigger();
             end
-            // C2H-ST packets received the driver's way (poll mode): free list,
-            // doorbells, and completions judged only from the completion
-            // ring and its status entry in host memory.
             // Every queue driven the way the Linux driver drives it; the
             // engine judges each request and packet and ends the test.
             "DRV_SEQ": begin
@@ -325,6 +340,9 @@ class test_qdma_h2c_c2h_st_Mfnc_MQ extends qdma_base_test;
               dma_req_proc.test_done = 1;
               dma_req_proc.done_ev.trigger();
             end
+            // C2H-ST packets received the driver's way (poll mode): free list,
+            // doorbells, and completions judged only from the completion
+            // ring and its status entry in host memory.
             "C2H_DRV_SEQ": begin
               dma_req_proc.qid_in_test = 0;
               TSK_QDMA_ST_C2H_DRV_SEQ(3'(dma_port_base));

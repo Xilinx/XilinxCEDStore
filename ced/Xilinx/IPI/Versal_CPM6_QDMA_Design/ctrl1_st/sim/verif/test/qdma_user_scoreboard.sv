@@ -1,9 +1,26 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // qdma_user_scoreboard.sv — Receives H2C packets from qdma_user_monitor.
 //
 // Logs each received H2C packet (qid, beats, first beat data word) to
 // cpm6_qdma_dbg.log; no byte-level comparison against host_mem[].
 //
-// Log rule: immediate $fdisplay+$fflush — no buffering.
+// Each log line is flushed immediately.
 
 class qdma_user_scoreboard extends uvm_component;
   `uvm_component_utils(qdma_user_scoreboard)

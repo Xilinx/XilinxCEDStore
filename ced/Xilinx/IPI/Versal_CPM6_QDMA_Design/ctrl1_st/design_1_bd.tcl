@@ -1,3 +1,4 @@
+# Portions of this file consist of AI-generated content.
 
 ################################################################
 # This is a generated script based on design: design_1
@@ -23,7 +24,6 @@ set script_folder [_tcl::get_script_folder]
 # NOTE - set scripts_vivado_version "" to ignore version check.
 ################################################################
 set scripts_vivado_version ""
-#set scripts_vivado_version 2026.1
 set current_vivado_version [version -short]
 
 if { $scripts_vivado_version ne "" && [string first $scripts_vivado_version $current_vivado_version] == -1 } {

@@ -1,6 +1,23 @@
-// dma_channel_status_tracker.sv — per-HDMA-channel lifecycle status map
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
 //
-// Per-HDMA-channel lifecycle state machine, staying entirely in HDMA-channel-index
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
+// dma_channel_status_tracker.sv — per-DMA-channel lifecycle status map
+//
+// Per-DMA-channel lifecycle state machine, staying entirely in DMA-channel-index
 // space (no channel<->qid mapping):
 //
 //   IDLE -> DRBL_PROGRAMMED (DBI) -> DSC_FETCHED (NOC0) -> DMA_TRANSFERRED (AXI-PL0/1)
@@ -15,7 +32,7 @@
 //     computed on the txn (txn.chan/txn.chan_valid) — no re-derivation here.
 //
 // DBI_R carries no address (see qdma_periph_monitor.sv's sample_dbi() — the read-data
-// event has no addr field), so HDMA_STATUS reads are attributed via the immediately
+// event has no addr field), so DMA_STATUS reads are attributed via the immediately
 // preceding DBI_RD's address, assumed single-outstanding (matches this DBI's AXI-Lite,
 // one-request-at-a-time usage pattern).
 //
@@ -112,7 +129,7 @@ class dma_channel_status_tracker extends uvm_component;
          end
          qdma_periph_txn::DBI_R: begin
             if (last_rd_valid && last_rd_off == OFF_STATUS) begin
-               // HDMA_STATUS[1:0]: 0=STOPPED, 1=RUNNING, 3=HALTED. Non-RUNNING is
+               // DMA_STATUS[1:0]: 0=STOPPED, 1=RUNNING, 3=HALTED. Non-RUNNING is
                // the DBI-side "interrupt generated" signal for this channel.
                if (t.data[1:0] != 2'b01) begin
                   ch[last_rd_ch].state     = INT_GENERATED;

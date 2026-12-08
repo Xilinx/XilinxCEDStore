@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 /* DESCRIPTION 
  * This class configures the DUT as RP and VIP as EP and instructs both to 
  * link up in PCIe mode so tests need not worry about these common settings.

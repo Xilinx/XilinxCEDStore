@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // qdma_st_drv_engine.svh - stream DMA driven the way the Linux QDMA driver
 // drives it (included inside qdma_base_test).
 //
@@ -31,7 +48,7 @@
 //   CONCURRENT - every queue and direction in its own thread; the C2H PIDX is
 //                written as the first action of the queue's thread, so no
 //                DUT-visible doorbell happens during the serial setup
-//   BOARD      - the board procedure, one queue at a time: q start h2c, q start
+//   BOARD      - one queue at a time, in the order of drv_board_cmds.sh: q start h2c, q start
 //                c2h (PIDX written inside start), context dump, the H2C writes,
 //                the generator started with the host's register writes and
 //                read-backs, the C2H reads, context dump
@@ -43,7 +60,7 @@
 // Register reads not completed within +DRV_MMIO_CTO_NS are completion
 // timeouts (the host would hang); register traffic stops at the first one.
 // The host commands for the same procedure go to drv_board_cmds.sh and every
-// register access to drv_reg_trace.log, for comparison with the board.
+// register access to drv_reg_trace.log.
 //
 // Plusargs (defaults in brackets):
 //   +DRV_NOTIFY=POLL|DIRECT      [DIRECT if +IRQ_EN=1, else POLL]
@@ -214,7 +231,7 @@ bit              drv_msix_inj_armed;
 int              drv_trace_fd      = 0;
 int unsigned     drv_trace_seq     = 0;
 
-// One line per register access, in the format of the board capture
+// One line per register access: seq,time,R|W,function,offset,value
 function void drv_trace(string rw, bit [31:0] off, bit [31:0] val, bit is_pf, bit [7:0] vfn);
   if (drv_trace_fd == 0) return;
   drv_trace_seq++;
@@ -245,8 +262,8 @@ task TSK_DRV_CFG_PARSE();
     end
     drv_cfg.qid_base         = 0;
     // With several queues moving data in both directions, completion status
-    // writes are serialized inside the IP; at 16 GT/s the slowest step in the
-    // default configuration takes about 98 us. The bound is twice that.
+    // writes are serialized inside the IP; with st_pfch_both_pidx7 at 16 GT/s
+    // the slowest step takes about 98 us. The bound is twice that.
     drv_cfg.step_ns          = 200000;
     drv_cfg.hang_ns          = 1000000;
     drv_cfg.irq_wait_ns      = 20000;
@@ -1398,10 +1415,10 @@ task TSK_DRV_DBG_SNAP(input string label);
   end
 endtask
 
-// The host's repeat loop on one queue pair: per iteration one H2C write,
+// Repeat loop on one queue pair: per iteration one H2C write,
 // the generator started for one packet, one C2H read. With
 // +DRV_LOOP_CONTINUE a direction that fails does not stop the loop: the
-// other direction and later iterations still run, as the host's script does.
+// other direction and later iterations still run.
 task TSK_DRV_BOARD_LOOP(input int kh, input int kc);
   bit  ok;
   int  n;
@@ -1700,7 +1717,7 @@ task TSK_QDMA_ST_DRV_SEQ(input int npf, input int nvf, input int nq, input strin
       // Poll-mode queues must not raise interrupts. The per-queue interrupt
       // request count is not visible in this testbench, so this is reported only.
       if (drv_qs[k].notify == DRV_POLL)
-        `uvm_info("DRV_SEQ", $sformatf("DRV_POLL_MSIX NOT OBSERVED: %s_%0d is in poll mode; per-queue interrupt requests are not monitored in this testbench",
+        `uvm_info("DRV_SEQ", $sformatf("DRV_POLL_MSIX NOT OBSERVED: %s_%0d is in poll mode; per-queue interrupt requests are not checked",
           drv_qs[k].dir_c2h ? "C2H" : "H2C", drv_qs[k].hw_qid), UVM_LOW)
       // C2H: any byte left counted in a driver buffer was never consumed
       if (drv_qs[k].dir_c2h && dma_req_proc.drv_c2h_buf_bytes.exists(drv_qs[k].hw_qid)) begin

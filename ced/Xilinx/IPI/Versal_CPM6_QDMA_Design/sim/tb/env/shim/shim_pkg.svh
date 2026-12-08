@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 package shim_pkg;
 
   // Avery VIP uses these values so we set ours to these so that 

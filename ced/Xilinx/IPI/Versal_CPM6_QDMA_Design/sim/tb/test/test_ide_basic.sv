@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 //=============================================================================
 // IDE Fail Callback - Monitors received TLPs for IDE fail messages
 //=============================================================================

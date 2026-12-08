@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // qdma_periph_monitor.sv — Passive UVM monitor for QDMA periphery interfaces
 //
 // Observes all external AXI interfaces at the cpm6_qdma module boundary:
@@ -190,9 +207,8 @@ class qdma_periph_monitor extends uvm_monitor;
    // 0x7 = STOP+WATERMARK+ABORT). +0x84/+0x88 (error-management and
    // interrupt-mask configuration) are decoded for completeness.
    //
-   // Low channel indices additionally have a fixed, documented consumer
-   // identity (DMA Channel Index Map table); indices 4+ are allocated
-   // dynamically and have no static consumer.
+   // Low channel indices have fixed consumers; indices 4 and above are
+   // allocated dynamically.
    local function string decode_dbi_ch_name(logic [6:0] ch);
       case (ch)
          7'd0:    return "WRCH_0/status writeback";
@@ -612,7 +628,7 @@ class qdma_periph_monitor extends uvm_monitor;
           !(msix_grant_prev && msix_error_prev)) begin
          cnt_msix_grant_err_coincident++;
          // Also to dbg.log, not just the UVM report server -- `uvm_error` alone
-         // routes only to vcs.sim.log, so a check that only calls uvm_error would
+         // routes only to the simulator log (vcs.sim.log or questa.vsim.log), so a check that only calls uvm_error would
          // be invisible to anyone grepping cpm6_qdma_dbg.log, where every other
          // check in this TB lands.
          $fdisplay(log_fd,

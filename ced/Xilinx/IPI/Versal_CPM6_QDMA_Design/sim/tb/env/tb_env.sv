@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class tb_env extends uvm_env;
 
   `uvm_component_utils(tb_env)
@@ -462,15 +464,9 @@ class tb_env extends uvm_env;
       impl_pl_isr = new("impl_pl_isr", this);
     end
 `ifdef QUESTA_SIM
-    // aximon_agent's monitor dereferences a null virtual interface handle
-    // (vsim-16212, "Illegal virtual interface dereference") the first time it
-    // samples vif.cb, under Questa only -- confirmed Questa-specific (the
-    // identical code passes cleanly on VCS) and confirmed specific to
-    // aximon_if's scale (8 interface parameters, ~38-signal clocking block,
-    // 1024-bit widest signal) rather than a general framework/inheritance
-    // pattern or a code defect. These agents have no analysis-port
-    // subscribers and perform no checks of their own anywhere in this
-    // testbench, so disabling them under Questa changes no coverage.
+    // Under Questa, aximon_agent's monitor fails with vsim-16212 (illegal virtual
+    // interface dereference) on its first vif.cb sample. These agents have no
+    // subscribers and run no checks, so they are disabled under Questa.
     foreach (cfg.cpm_pl_axi_agnt[ii])
       cfg.cpm_pl_axi_agnt[ii] = UNUSED_AGNT;
     foreach (cfg.cpm_noc_axi_agnt[ii])

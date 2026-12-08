@@ -1,4 +1,21 @@
-// cpm_axi_pl_vnc_env.sv — 3-port AXI-PL UVM environment
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
+// cpm_axi_pl_env.sv — 3-port AXI-PL UVM environment
 //
 // CPM6 exposes three cpm_axi_pl ports:  PL0, PL1, PL3  (PL2 is absent).
 // This env manages exactly the three ports present in the design:
@@ -16,13 +33,13 @@
 //   reports/summary.txt
 //   reports/performance_metrics.csv
 //   reports/performance_metrics.json
-// These land in the VCS simulation output directory.
+// These land in the simulation run directory.
 
-`ifndef CPM_AXI_PL_VNC_ENV_SV
-`define CPM_AXI_PL_VNC_ENV_SV
+`ifndef CPM_AXI_PL_ENV_SV
+`define CPM_AXI_PL_ENV_SV
 
-class cpm_axi_pl_vnc_env extends uvm_env;
-  `uvm_component_utils(cpm_axi_pl_vnc_env)
+class cpm_axi_pl_env extends uvm_env;
+  `uvm_component_utils(cpm_axi_pl_env)
 
   // Performance monitors: [0]=PL0, [1]=PL1, [2]=PL3
   cpm_axi_perf_monitor perf_mon[3];
@@ -47,7 +64,7 @@ class cpm_axi_pl_vnc_env extends uvm_env;
   // config_db keys registered by bind_axi_pl
   localparam string VIF_KEYS[3] = '{"vif_axi_pl0", "vif_axi_pl1", "vif_axi_pl3"};
 
-  function new(string name = "cpm_axi_pl_vnc_env", uvm_component parent = null);
+  function new(string name = "cpm_axi_pl_env", uvm_component parent = null);
     super.new(name, parent);
   endfunction
 
@@ -128,6 +145,6 @@ class cpm_axi_pl_vnc_env extends uvm_env;
       "CPM6 AXI-PL performance monitoring complete (PL0, PL1, PL3)", UVM_LOW)
   endfunction
 
-endclass : cpm_axi_pl_vnc_env
+endclass : cpm_axi_pl_env
 
-`endif // CPM_AXI_PL_VNC_ENV_SV
+`endif // CPM_AXI_PL_ENV_SV

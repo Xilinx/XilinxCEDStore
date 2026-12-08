@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class seq_program_ide_key extends seq_base_ps_axi32;
 
   `uvm_object_utils(seq_program_ide_key)

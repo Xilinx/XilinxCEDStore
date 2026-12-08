@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // test_qdma_h2c_c2h_mm_Mfnc_MQ -- multi-queue H2C+C2H MM DMA test, PF and VF.
 // Default mode is POLL (+IRQ_EN=0): no MSI-X required, completion is
 // bytes+writeback only. Pass +IRQ_EN=1 for interrupt mode.
@@ -136,6 +153,10 @@ class test_qdma_h2c_c2h_mm_Mfnc_MQ extends qdma_base_test;
     phase.drop_objection(this);
   endfunction
 
+  // Hook run after enumeration, before the DMA traffic (empty here; test_qdma_ide_basic establishes IDE in it)
+  virtual task pre_dma_test();
+  endtask
+
   virtual task main_phase(uvm_phase phase);
     bit [10:0] qid;
     bit [7:0]  fnc;
@@ -145,7 +166,7 @@ class test_qdma_h2c_c2h_mm_Mfnc_MQ extends qdma_base_test;
       // +NUM_PF_TEST=<0..NUM_PF>  (0 disables the PF loop)
       // +NUM_VF_TEST=<0..NUM_VF>  (0 or omitted disables the VF loop)
       // +NUM_Q_TEST=<1..QUEUE_PER_PF>
-      // +PIDX=<1..256>
+      // +PIDX=<1..100>
       // +DMA_BYTE_CNT=<multiple of 64, 64..PL_BRAM_APERTURE_SIZE>
       // +IRQ_EN=<0|1>       (default=0)
       // +DIRECTION=<BOTH|H2C|C2H>  (default=BOTH)
@@ -228,6 +249,8 @@ class test_qdma_h2c_c2h_mm_Mfnc_MQ extends qdma_base_test;
       `uvm_info("TEST_IDENTITY", $sformatf(
         "contexts=%s pf=%0d vf=%0d q=%0d pidx=%0d dma_byte_cnt=%0d expect_cmp=%0d irq=%0d",
         direction, NUM_PF_TEST, NUM_VF_TEST, NUM_Q_TEST, pidx, DMA_BYTE_CNT, num_qid_in_test, irq_en), UVM_NONE)
+
+      pre_dma_test();
 
       // DIRECTION=BOTH is a loopback: each queue's C2H transfer reads back the PL buffer that its own H2C transfer
       // writes. Pass 0 issues every H2C transfer and pass 1 issues every C2H transfer, and pass 1 starts only

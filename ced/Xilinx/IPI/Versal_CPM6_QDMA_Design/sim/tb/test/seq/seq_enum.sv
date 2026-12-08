@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class seq_enum extends vseq_base;
 
   `uvm_object_utils(seq_enum)

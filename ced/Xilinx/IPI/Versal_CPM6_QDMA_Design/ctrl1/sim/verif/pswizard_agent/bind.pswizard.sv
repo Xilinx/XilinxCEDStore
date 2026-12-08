@@ -1,14 +1,25 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 `timescale 1ns/1ps
-// bind.pswizard.sv — Bind ps_wizard interface monitor to the BD top-level
-// module's wires.
-//
-// Bind target: the BD top module cpm6_qdma
-// (qdma_ced_test.gen/sources_1/bd/cpm6_qdma/sim/cpm6_qdma.v).
-//
-// All BD top wires are declared as input ports so that the bind statement's
-// (.*) connects them via standard port resolution (IEEE 1800-2017 section
-// 23.3.2), avoiding any dependency on VCS XMRE wire merge across library
-// boundaries.
+// bind.pswizard.sv -- ps_wizard interface monitor on the BD top-level wires.
+// Instantiated by pswizard_connect.v, which connects each input to the matching
+// wire of the BD top module cpm6_qdma
+// (<project>.gen/sources_1/bd/cpm6_qdma/sim/cpm6_qdma.v) by hierarchical reference.
 //
 // Wire names taken verbatim from cpm6_qdma.v:
 //   ps_wizard_0_pl0_ref_clk      — plain scalar (wire)
@@ -295,13 +306,6 @@ module bind_pswizard
   initial begin
     uvm_pkg::uvm_config_db#(virtual pswizard_if)::set(
       null, "*", "vif_pswizard", pswizard_if_inst);
-    $display("[BIND_DBG] %0t bind_pswizard: instantiated, config_db set", $time);
-    #1;
-    $display("[BIND_DBG] %0t bind_pswizard: clk=%b rst_n=%b (X=port not connected)",
-             $time, ps_wizard_0_pl0_ref_clk, ps_wizard_0_pl0_resetn);
-    @(posedge ps_wizard_0_pl0_resetn);
-    $display("[BIND_DBG] %0t bind_pswizard: rst_n DEASSERTED  -  monitor should unblock",
-             $time);
   end
 
 endmodule : bind_pswizard

@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class aximon_agent#(type VIF=virtual aximon_if, type TXN=aximon_txn) extends base_agent#(
   .VIF (VIF),
   .CFG (aximon_cfg),
@@ -40,12 +42,8 @@ class aximon_agent#(type VIF=virtual aximon_if, type TXN=aximon_txn) extends bas
     if (cfg.buser_width < 0)
       `uvm_fatal(get_type_name(), $sformatf("buser_width (%0d) cannot be negative", cfg.buser_width))
 `ifndef QUESTA_SIM
-    // mon.vif.<PARAM> reads an interface PARAMETER through a virtual interface
-    // handle typed via two levels of class-parameter genericity (VIF inside
-    // MON inside this agent). Questa segfaults (vopt/vsim internal error, not
-    // a clean language-level rejection) resolving this specific pattern; VCS
-    // does not. Gated here rather than removed, since VCS's existing coverage
-    // of a real width misconfiguration must not change.
+    // Skipped under Questa, which cannot resolve an interface parameter through
+    // this doubly-parameterized virtual interface handle. Active under VCS.
     if (cfg.addr_width > mon.vif.ADDR_WIDTH)
       `uvm_fatal(get_type_name(), $sformatf("addr_width (%0d) cannot be greater than %0d", cfg.addr_width, mon.vif.ADDR_WIDTH))
     if (cfg.data_width > mon.vif.DATA_WIDTH)

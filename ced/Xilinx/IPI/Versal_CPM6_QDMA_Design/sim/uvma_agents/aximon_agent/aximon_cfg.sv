@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class aximon_cfg extends base_cfg;
 
   `uvm_object_utils(aximon_cfg)

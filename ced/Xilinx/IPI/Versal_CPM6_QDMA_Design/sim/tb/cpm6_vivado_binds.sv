@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 `ifndef REMOVE_CPM6_BINDS
   // Bound INSIDE PSX VIP
   `ifndef QEMU_PS
@@ -21,6 +23,6 @@
   bind CPM6                  bind_cpm_pl_axi                       bind_cpm_pl_axi();
   bind CPM6                  bind_cpm_noc_axi                      bind_cpm_noc_axi();
 `endif
-// xlnoc (logical NoC sim model) is no longer connected via bind -- see
-// tb/xlnoc_connect.v, instantiated directly and elaborated as an additional
-// -top target (CXL RP CED's own pattern for this class of connection).
+// xlnoc (logical NoC sim model) is not connected via bind -- see
+// xlnoc_connect_gen.v, which each ctrl*/sim/Makefile writes from the project's
+// own xlnoc_top.v and elaborates as an additional -top target.

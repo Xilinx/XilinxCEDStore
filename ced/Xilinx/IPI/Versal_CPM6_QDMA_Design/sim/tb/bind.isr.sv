@@ -1,5 +1,7 @@
+// Portions of this file consist of AI-generated content.
+
 // This module is translating between the Vivado generated CPM6 instance 
-// to the UVM interface used in the uvma-pcie-sim-framework for the PL and
+// to the UVM interface used in the testbench for the PL and
 // PS ISRs. This is specifically designed to be bound at the CPM6 uni-sim 
 // instance level e.g.
 //   bind CPM6 bind_isr bind_isr();

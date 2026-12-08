@@ -1,4 +1,5 @@
 //Copyright 2022-2026 Advanced Micro Devices, Inc. All Rights Reserved.
+//Portions of this file consist of AI-generated content.
 //--------------------------------------------------------------------------------
 // ctrl1_qdma_st_ep.sv -- CTRL1 top-level EP wrapper for the streaming (ST)
 // configuration of Versal_CPM6_QDMA_Design.

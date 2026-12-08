@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // qdma_bd_names.svh - names of the block design that instantiates cpm6_qdma
 //
 // The BD-level monitors bind to the BD module by name, and Vivado names the BD
@@ -36,11 +53,9 @@
 `define CPM6_BD_PERIPH_RESETN proc_sys_reset_0_peripheral_aresetn
 `endif
 
-// Streaming BD exports the PL-side clock as axi_clk (CPM6_BD_PERIPH_RESETN is
-// already overridden to axi_rst_n on the compile command line -- see
-// tb_files.f -- but there was no equivalent for the clock, so bind.axi_pl.sv's
-// wildcard connect never found a net literally named ps_wizard_0_pl0_ref_clk,
-// the formal port's own name, which is MM's net name not this BD's).
+// The Streaming BD exports the PL-side clock as axi_clk. This define maps it
+// for bind.axi_pl.sv's wildcard connect, as CPM6_BD_PERIPH_RESETN does for the
+// reset (see tb_files.f).
 `ifndef CPM6_BD_PL_CLK_NET
 `define CPM6_BD_PL_CLK_NET axi_clk
 `endif

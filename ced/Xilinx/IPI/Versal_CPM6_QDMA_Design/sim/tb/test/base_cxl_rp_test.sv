@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 /* DESCRIPTION 
  * This class configures the DUT as CXL RP and VIP as CXL EP and instructs 
  * both to link up in CXL mode so tests need not worry about these common 

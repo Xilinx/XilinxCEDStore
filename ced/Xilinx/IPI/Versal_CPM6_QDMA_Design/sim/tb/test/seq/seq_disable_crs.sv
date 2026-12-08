@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class seq_disable_crs extends seq_base_ps_axi32;
 
   `uvm_object_utils(seq_disable_crs)

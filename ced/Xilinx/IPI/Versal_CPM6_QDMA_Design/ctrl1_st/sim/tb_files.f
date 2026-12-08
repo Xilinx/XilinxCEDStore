@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 // ============================================================
 // tb_files.f - File list for top-level TB + UVM tests (streaming)
 // All paths are relative to sim/ directory
@@ -136,8 +138,9 @@ verif/c2h_src_agent/bind.c2h_src.sv
 // ============================================================
 tb/tb_top.sv
 
-// xlnoc_connect.v references the `XLNOC_DUT_INST macro, defined by
-// verif/dut_inst.sv (included inside tb_top.sv above) -- must be compiled
+// xlnoc_connect_gen.v (module xlnoc_connect) is written by the Makefile from
+// this project's xlnoc_top.v. It references the `XLNOC_DUT_INST macro, defined
+// by verif/dut_inst.sv (included inside tb_top.sv above) -- must be compiled
 // after tb_top.sv in this same vlogan invocation so the macro is already
 // defined. Elaborated as its own -top target, not included by anything.
-tb/xlnoc_connect.v
+xlnoc_connect_gen.v

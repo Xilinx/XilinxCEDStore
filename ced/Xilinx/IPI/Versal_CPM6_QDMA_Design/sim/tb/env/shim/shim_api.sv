@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 class shim_api extends uvm_component;
 
   `uvm_component_utils(shim_api)

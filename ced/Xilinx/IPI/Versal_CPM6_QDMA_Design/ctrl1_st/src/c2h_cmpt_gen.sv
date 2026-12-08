@@ -1,4 +1,5 @@
 //Copyright 2022-2026 Advanced Micro Devices, Inc. All Rights Reserved.
+//Portions of this file consist of AI-generated content.
 // =============================================================================
 // c2h_cmpt_gen.sv
 //
