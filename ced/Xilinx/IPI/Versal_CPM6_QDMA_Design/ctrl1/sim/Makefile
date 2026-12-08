@@ -575,7 +575,7 @@ s sim: _check_env _check_simv _check_setup
 	        echo '# fsdbDumpvars syntax is [depth] [instance] [options] -- depth must be a' >> uclirun.do; \
 	        echo '# number, not "+all" -- a bare "+all" silently parses as depth 0 (no' >> uclirun.do; \
 	        echo '# descendants) and reports no error.' >> uclirun.do; \
-	        echo 'fsdbDumpvars 999 tb_top.ctrl_inst.dut_inst.ctrl1_qdma_ep_i.ctrl1_ep_i.cpm6_qdma_0.inst +all +mda +packedmda +struct' >> uclirun.do; \
+	        echo 'fsdbDumpvars 999 tb_top.ctrl_inst.dut_inst.ctrl1_ep_i.cpm6_qdma_0.inst +all +mda +packedmda +struct' >> uclirun.do; \
 	    else \
 	        echo 'dump -file inter.vpd -type VPD' >> uclirun.do; \
 	        echo 'dump -add tb_top -depth 0' >> uclirun.do; \

@@ -52,12 +52,14 @@ SEED_ARG := $(if $(SEED),+ntb_random_seed=$(SEED),+ntb_random_seed_automatic)
 ## PARG_EXTRA -- additional plusargs appended after the preset (see
 ## test_qdma_h2c_c2h_st_Mfnc_MQ.sv for the full plusarg list).
 ## DRV_CHK_WARN -- driver-sequence checks reported as UVM_WARNING instead of
-## UVM_ERROR. DRV_STEP_TIMEOUT bounds each request/completion to 40 us, a much
-## tighter window than the Linux driver uses. With several queues moving data in
-## both directions at once, completion status writes are serialized inside the
-## IP, so some steps take longer than 40 us while every transfer still completes
-## with correct data. The check still runs and its failures are counted in the
-## DRV_CHK SUMMARY (marked DEMOTED). Set DRV_CHK_WARN= to report them as errors.
+## UVM_ERROR. DRV_STEP_TIMEOUT bounds each request/completion to 200 us
+## (+DRV_STEP_NS), still a much tighter window than the Linux driver uses.
+## With several queues moving data in both directions at once, completion
+## status writes are serialized inside the IP; in the default configuration the
+## slowest step takes about 98 us at 16 GT/s. A larger configuration can
+## still exceed the bound while every transfer completes with correct data, so
+## the check stays demoted: its failures are counted in the DRV_CHK SUMMARY
+## (marked DEMOTED). Set DRV_CHK_WARN= to report them as errors.
 CONFIG       ?= st_pfch_both_pidx7
 DRV_CHK_WARN ?= DRV_STEP_TIMEOUT
 CFG_COMMON := +NUM_Q_TEST=1 +PKT_COUNT=7 +PIDX=7 +DIRECTION=BOTH +IRQ_EN=0 \
@@ -183,8 +185,7 @@ endif
 ## ----------------------------------------------------------------------------
 # Vivado names the generated cpm6_qdma modules after the IP revision
 # (cpm6_qdma_v1_0_<rev>_top_wrapper), and the boundary-probe bind targets that
-# module. The streaming design always uses the cpm6_qdma in the CED's ip/
-# directory (revision 1), whichever Vivado release generates it.
+# module. The cpm6_qdma in the Vivado 2026.2 IP catalog is revision 1.
 CPM6_QDMA_REV ?= 1
 
 ## ----------------------------------------------------------------------------
@@ -634,7 +635,7 @@ s sim: _check_env _check_simv _check_setup
 	        echo '# fsdbDumpvars syntax is [depth] [instance] [options] -- depth must be a' >> uclirun.do; \
 	        echo '# number, not "+all" -- a bare "+all" silently parses as depth 0 (no' >> uclirun.do; \
 	        echo '# descendants) and reports no error.' >> uclirun.do; \
-	        echo 'fsdbDumpvars 999 tb_top.ctrl_inst.dut_inst.ctrl1_qdma_st_ep_i.ctrl1_ep_i.cpm6_qdma_0.inst +all +mda +packedmda +struct' >> uclirun.do; \
+	        echo 'fsdbDumpvars 999 tb_top.ctrl_inst.dut_inst.ctrl1_ep_i.cpm6_qdma_0.inst +all +mda +packedmda +struct' >> uclirun.do; \
 	    else \
 	        echo 'dump -file inter.vpd -type VPD' >> uclirun.do; \
 	        echo 'dump -add tb_top -depth 0' >> uclirun.do; \

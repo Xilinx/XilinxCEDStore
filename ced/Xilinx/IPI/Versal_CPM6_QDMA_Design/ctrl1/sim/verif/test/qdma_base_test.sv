@@ -94,6 +94,11 @@ class qdma_base_test extends base_ep_test;
   bit use_vf_enum = 0;
   virtual function void start_of_simulation_phase(uvm_phase phase);
     super.start_of_simulation_phase(phase);
+    // After link-up the DUT sends a Device Readiness Status message (PCI-SIG
+    // vendor-defined Type 1 message, vendor ID 0001h, subtype 08h). Receivers
+    // discard unsupported Type 1 vendor-defined messages silently, which the
+    // VIP reports as APCI_W006; the message is expected, so it is not reported.
+    env.shim.vip.log.set_severity_by_id(apci_pkg::APCI_W006, avery_pkg::AVY_IGNORE);
     if (use_vf_enum)
       env.shim.vip.set("bus_enum_skip_vf_enable", 0); // activate VFs during enumeration
   endfunction
@@ -157,11 +162,12 @@ class qdma_base_test extends base_ep_test;
 
     // --- QDMA periphery monitor (s_axi_mem + s_axi_reg + m_axil_dbi + MSIX) ---
     // bind_qdma_periph (bound to cpm6_qdma, this CED's BD top module) registers
-    // "vif_qdma_periph" in config_db. tm_dsc_sts is not bound in this
-    // testbench (the monitor's own get for it is non-fatal); it is logged by
-    // qdma_boundary_probe instead.
+    // "vif_qdma_periph" in config_db. qdma_periph_connect.v registers the
+    // descriptor-status interface as "vif_tm_dsc_sts"; it is passed to the
+    // monitor (qdma_periph_agnt.mon, which reads it itself) as "vif_tm".
     begin
       virtual qdma_periph_if vif_qper;
+      virtual qdma_periph_tm_dsc_if vif_tm_dsc;
       qdma_periph_cfg cfg_qper = qdma_periph_cfg::type_id::create("cfg_qper", this);
       uvm_config_db#(qdma_periph_cfg)::set(this, "qdma_periph_agnt*", "cfg", cfg_qper);
       uvm_config_db#(int)::set(this, "qdma_periph_agnt*", "log_fd", shared_log_fd);
@@ -170,6 +176,8 @@ class qdma_base_test extends base_ep_test;
       else
         `uvm_warning("qdma_base_test",
           "vif_qdma_periph not found  - bind.qdma_periph.sv may not have run")
+      if (uvm_config_db#(virtual qdma_periph_tm_dsc_if)::get(null, "*", "vif_tm_dsc_sts", vif_tm_dsc))
+        uvm_config_db#(virtual qdma_periph_tm_dsc_if)::set(this, "qdma_periph_agnt.mon", "vif_tm", vif_tm_dsc);
       qdma_periph_agnt = qdma_periph_agent::type_id::create("qdma_periph_agnt", this);
     end
 

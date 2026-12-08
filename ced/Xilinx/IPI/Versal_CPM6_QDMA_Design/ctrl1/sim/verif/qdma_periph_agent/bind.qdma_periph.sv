@@ -18,9 +18,9 @@
 //       (constants, not wires) — cannot be captured by bind. Hardcoded as
 //       2'b00 in monitor.
 //
-// Note: tm_dsc_sts is not bound in this testbench, so the monitor's soft
-//       config_db get fails and tm_dsc_sts observation is disabled (one-time
-//       uvm_warning). bind.qdma_boundary_probe.sv captures tm_dsc_sts.
+// Note: tm_dsc_sts is not a port of this module. qdma_periph_connect.v
+//       connects it to a qdma_periph_tm_dsc_if and registers that as
+//       "vif_tm_dsc_sts"; qdma_base_test passes it to the monitor.
 //
 // Config DB key registered: "vif_qdma_periph" (global path "*")
 

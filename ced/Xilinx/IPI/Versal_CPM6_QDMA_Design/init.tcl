@@ -6,7 +6,7 @@ set currentFile [file normalize [info script]]
 variable currentDir [file dirname $currentFile]
 source "$currentDir/run.tcl"
 
-proc getSupportedParts {} { return [get_parts xc2vp3602* -quiet] }
+proc getSupportedParts {} { return [get_parts {xc2vp3602-vsvc3340*} -quiet] }
 
 proc getSupportedBoards {} { }
 

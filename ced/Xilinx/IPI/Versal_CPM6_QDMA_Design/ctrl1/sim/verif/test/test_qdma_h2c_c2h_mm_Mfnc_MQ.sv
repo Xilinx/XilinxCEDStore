@@ -229,30 +229,57 @@ class test_qdma_h2c_c2h_mm_Mfnc_MQ extends qdma_base_test;
         "contexts=%s pf=%0d vf=%0d q=%0d pidx=%0d dma_byte_cnt=%0d expect_cmp=%0d irq=%0d",
         direction, NUM_PF_TEST, NUM_VF_TEST, NUM_Q_TEST, pidx, DMA_BYTE_CNT, num_qid_in_test, irq_en), UVM_NONE)
 
-      if (NUM_PF_TEST > 0) begin
-        qid = 11'h1;
-        fnc = 8'h0;
-        for (int i = 0; i < NUM_PF_TEST; i++) begin
-          pf_fnc = 4'(i);
-          for (int j = 0; j < NUM_Q_TEST; j++) begin
-            `uvm_info("test_qdma_h2c_c2h_mm_Mfnc_MQ", $sformatf("Testing qid#%0d with PF function %0d direction=%s", qid+j, pf_fnc, direction), UVM_NONE)
-            if (direction != "C2H")
-              TSK_QDMA_MM_H2C_TEST(qid+j, 1'b0, irq_en);
-            if (direction != "H2C")
-              TSK_QDMA_MM_C2H_TEST(qid+j, 1'b0, irq_en);
+      // DIRECTION=BOTH is a loopback: each queue's C2H transfer reads back the PL buffer that its own H2C transfer
+      // writes. Pass 0 issues every H2C transfer and pass 1 issues every C2H transfer, and pass 1 starts only
+      // after every H2C queue has completed. A C2H read that overlaps the H2C write of the same buffer address
+      // would return undefined data (a block RAM read/write collision).
+      for (int dir_pass = 0; dir_pass < 2; dir_pass++) begin
+        bit do_h2c = (dir_pass == 0) && (direction != "C2H");
+        bit do_c2h = (dir_pass == 1) && (direction != "H2C");
+
+        if (do_c2h && direction == "BOTH") begin
+          int  n_h2c = num_qid_in_test / 2;
+          time t0    = $time;
+          `uvm_info("test_qdma_h2c_c2h_mm_Mfnc_MQ", $sformatf(
+            "Waiting for all %0d H2C queues to complete before starting C2H", n_h2c), UVM_NONE)
+          while (dma_req_proc.h2c_trfr_done.size() < n_h2c && ($time - t0) < DMA_TIMEOUT)
+            #1us;
+          if (dma_req_proc.h2c_trfr_done.size() < n_h2c)
+            `uvm_error("test_qdma_h2c_c2h_mm_Mfnc_MQ", $sformatf(
+              "H2C phase timeout: %0d/%0d H2C queues completed; starting C2H anyway",
+              dma_req_proc.h2c_trfr_done.size(), n_h2c))
+          else
+            `uvm_info("test_qdma_h2c_c2h_mm_Mfnc_MQ", $sformatf(
+              "All %0d H2C queues complete; starting C2H", n_h2c), UVM_NONE)
+        end
+
+        if (NUM_PF_TEST > 0) begin
+          qid = 11'h1;
+          fnc = 8'h0;
+          for (int i = 0; i < NUM_PF_TEST; i++) begin
+            pf_fnc = 4'(i);
+            for (int j = 0; j < NUM_Q_TEST; j++) begin
+              if (do_h2c || do_c2h)
+                `uvm_info("test_qdma_h2c_c2h_mm_Mfnc_MQ", $sformatf("Testing qid#%0d with PF function %0d direction=%s", qid+j, pf_fnc, do_h2c ? "H2C" : "C2H"), UVM_NONE)
+              if (do_h2c)
+                TSK_QDMA_MM_H2C_TEST(qid+j, 1'b0, irq_en);
+              if (do_c2h)
+                TSK_QDMA_MM_C2H_TEST(qid+j, 1'b0, irq_en);
+            end
           end
         end
-      end
 
-      // Test VFs (+NUM_VF_TEST=0 or omitted skips this block entirely: PF-only mode)
-      if (NUM_VF_TEST > 0) begin
-        qid = 11'h1;
-        fnc = 8'(VF_OFFSET);
-        for (int i = 0; i < NUM_VF_TEST; i++) begin
-          for (int j = 0; j < NUM_Q_TEST; j++) begin
-            `uvm_info("test_qdma_h2c_c2h_mm_Mfnc_MQ", $sformatf("Testing qid#%0d with VF function %0d direction=%s", qid+j, fnc+i, direction), UVM_NONE)
-            if (direction != "C2H") TSK_QDMA_VF_H2C_MM_TEST(fnc+i, qid+j, irq_en);
-            if (direction != "H2C") TSK_QDMA_VF_C2H_MM_TEST(fnc+i, qid+j, irq_en);
+        // Test VFs (+NUM_VF_TEST=0 or omitted skips this block entirely: PF-only mode)
+        if (NUM_VF_TEST > 0) begin
+          qid = 11'h1;
+          fnc = 8'(VF_OFFSET);
+          for (int i = 0; i < NUM_VF_TEST; i++) begin
+            for (int j = 0; j < NUM_Q_TEST; j++) begin
+              if (do_h2c || do_c2h)
+                `uvm_info("test_qdma_h2c_c2h_mm_Mfnc_MQ", $sformatf("Testing qid#%0d with VF function %0d direction=%s", qid+j, fnc+i, do_h2c ? "H2C" : "C2H"), UVM_NONE)
+              if (do_h2c) TSK_QDMA_VF_H2C_MM_TEST(fnc+i, qid+j, irq_en);
+              if (do_c2h) TSK_QDMA_VF_C2H_MM_TEST(fnc+i, qid+j, irq_en);
+            end
           end
         end
       end

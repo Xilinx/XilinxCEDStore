@@ -426,6 +426,11 @@ class qdma_base_test #(
   bit use_vf_enum = 0;
   virtual function void start_of_simulation_phase(uvm_phase phase);
     super.start_of_simulation_phase(phase);
+    // After link-up the DUT sends a Device Readiness Status message (PCI-SIG
+    // vendor-defined Type 1 message, vendor ID 0001h, subtype 08h). Receivers
+    // discard unsupported Type 1 vendor-defined messages silently, which the
+    // VIP reports as APCI_W006; the message is expected, so it is not reported.
+    env.shim.vip.log.set_severity_by_id(apci_pkg::APCI_W006, avery_pkg::AVY_IGNORE);
     if (use_vf_enum) begin
       // The DUT places its VFs at functions 1..TotalVFs (First VF Offset 1, Stride 1),
       // so VF function numbers above 7 are reachable only through ARI. The VIP root

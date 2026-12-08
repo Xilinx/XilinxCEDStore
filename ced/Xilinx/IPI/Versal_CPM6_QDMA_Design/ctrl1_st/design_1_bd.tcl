@@ -163,7 +163,7 @@ if { $bCheckIPsPassed != 1 } {
 
 # Procedure to create entire design; Provide argument to make
 # procedure reusable. If parentCell is "", will use root.
-proc create_root_design { parentCell link_width } {
+proc create_root_design { parentCell link_width lane_rate } {
 
   variable script_folder
   variable design_name
@@ -385,7 +385,7 @@ proc create_root_design { parentCell link_width } {
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION5_BAR_NUM) {BAR_2} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION5_FUNC) {VF*} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION5_TRGTADDR) {0x000_0600_0000} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LANE_RATE) {64.0_GT/s} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LANE_RATE) $lane_rate \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_LINK_IDE_STREAM_EN) {1} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_LINK_WIDTH) $link_width \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_MMIO_APERTURE0_BASEADDR) {0x0000_0000_0400_0000} \
@@ -673,9 +673,11 @@ connect_bd_intf_net -intf_net [get_bd_intf_nets qdma_s_axi_reg] [get_bd_intf_pin
 # MAIN FLOW
 ##################################################################
 
-# Link width (X2 or X8) comes from the CED's CTRL_LINK_WIDTH option (run.tcl);
-# X2 when this script is sourced on its own.
+# Link width (X2 or X8) and lane rate come from the CED's CTRL_LINK_WIDTH and
+# CTRL_LANE_RATE options (run.tcl); X2 and 64.0_GT/s when this script is
+# sourced on its own.
 if {![info exists link_width]} { set link_width X2 }
-create_root_design "" $link_width
+if {![info exists lane_rate]} { set lane_rate 64.0_GT/s }
+create_root_design "" $link_width $lane_rate
 
 

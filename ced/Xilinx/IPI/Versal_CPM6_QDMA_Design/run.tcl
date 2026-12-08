@@ -87,38 +87,6 @@ proc createDesign {design_name options} {
   set obj_sim_fileset [get_filesets sim_1]
 
   ##################################################################
-  # Streaming, pre-2026.2 Vivado only: the installed IP catalog does
-  # not yet carry a cpm6_qdma/pcie_qdma_mailbox version with the
-  # streaming data path, so register the local repo under ip/ and
-  # stop if either IP was not taken from there (Vivado falls back to
-  # the installed IP when a repository entry cannot be read). 2026.2
-  # and later resolve both IPs from the catalog like Memory Mapped
-  # already does.
-  ##################################################################
-  regexp {^(\d+)\.(\d+)} [version -short] -> vivado_ver_major vivado_ver_minor
-  set vivado_pre_2026_2 [expr {$vivado_ver_major < 2026 || ($vivado_ver_major == 2026 && $vivado_ver_minor < 2)}]
-  if {$dma_mode eq "Streaming" && $vivado_pre_2026_2} {
-    set local_ip_root [file normalize "${currentDir}/ip"]
-    set_property ip_repo_paths [list $local_ip_root] [current_project]
-    update_ip_catalog
-    # Compile every IP from source for simulation: the local cpm6_qdma is not
-    # the same version as the precompiled library that ships with Vivado.
-    set_property sim.use_ip_compiled_libs 0 [current_project]
-    foreach ip_name {cpm6_qdma pcie_qdma_mailbox} {
-      set from_local 0
-      foreach ipdef [get_ipdefs -quiet *:${ip_name}:*] {
-        if {[string first $local_ip_root [file normalize [get_property REPOSITORY $ipdef]]] == 0} {
-          set from_local 1
-        }
-      }
-      if {!$from_local} {
-        error "ERROR: ${ip_name} was not loaded from ${local_ip_root}; see the IP_Flow messages above"
-      }
-      puts "INFO: ${ip_name} loaded from ${local_ip_root}"
-    }
-  }
-
-  ##################################################################
   # DESIGN PROCs — source the correct BD TCL
   ##################################################################
   source "${src_dir}/design_1_bd.tcl"

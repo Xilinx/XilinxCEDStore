@@ -49,7 +49,7 @@
 //   +DRV_NOTIFY=POLL|DIRECT      [DIRECT if +IRQ_EN=1, else POLL]
 //   +DRV_ORDER=CONCURRENT|BOARD  [CONCURRENT]
 //   +DRV_QID_BASE=<n>            [0]      first queue index in each function
-//   +DRV_STEP_NS=<ns>            [40000]  longest wait for one completion
+//   +DRV_STEP_NS=<ns>            [200000] longest wait for one completion
 //   +DRV_IRQ_WAIT_NS=<ns>        [20000]  longest wait for an interrupt
 //   +DRV_MMIO_CTO_NS=<ns>        [50000]  register read completion timeout
 //   +DRV_RING_IDX=<0..9>         [9]      ring-size table entry (1537, the
@@ -244,7 +244,10 @@ task TSK_DRV_CFG_PARSE();
       else if (s != "CONCURRENT") `uvm_fatal("DRV_SEQ", $sformatf("+DRV_ORDER=%s: CONCURRENT or BOARD", s))
     end
     drv_cfg.qid_base         = 0;
-    drv_cfg.step_ns          = 40000;
+    // With several queues moving data in both directions, completion status
+    // writes are serialized inside the IP; at 16 GT/s the slowest step in the
+    // default configuration takes about 98 us. The bound is twice that.
+    drv_cfg.step_ns          = 200000;
     drv_cfg.hang_ns          = 1000000;
     drv_cfg.irq_wait_ns      = 20000;
     drv_cfg.mmio_cto_ns      = 50000;

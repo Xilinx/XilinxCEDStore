@@ -113,4 +113,32 @@ module qdma_periph_connect ();
     .cpm6_qdma_0_PCIE_MSIX_vfunc_active(`XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0_PCIE_MSIX_vfunc_active),
     .cpm6_qdma_0_PCIE_MSIX_vfunc_num(`XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0_PCIE_MSIX_vfunc_num)
   );
+
+  // Descriptor status (tm_dsc_sts) for the periphery monitor. These signals are
+  // internal to the cpm6_qdma instance (the block design does not bring them
+  // out), so they are taken from it hierarchically, as qdma_boundary_probe_connect.v
+  // does. This IP revision has no tm_dsc_sts_vio_* outputs; they read as 0.
+  qdma_periph_tm_dsc_if tm_dsc_if ();
+  assign tm_dsc_if.clk                     = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.axi_aclk;
+  assign tm_dsc_if.rst_n                   = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.axi_aresetn;
+  assign tm_dsc_if.tm_dsc_sts_vld          = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_vld;
+  assign tm_dsc_if.tm_dsc_sts_byp          = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_byp;
+  assign tm_dsc_if.tm_dsc_sts_qen          = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_qen;
+  assign tm_dsc_if.tm_dsc_sts_dir          = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_dir;
+  assign tm_dsc_if.tm_dsc_sts_mm           = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_mm;
+  assign tm_dsc_if.tm_dsc_sts_error        = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_error;
+  assign tm_dsc_if.tm_dsc_sts_qid          = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_qid;
+  assign tm_dsc_if.tm_dsc_sts_avl          = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_avl;
+  assign tm_dsc_if.tm_dsc_sts_port_id      = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_port_id;
+  assign tm_dsc_if.tm_dsc_sts_qinv         = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_qinv;
+  assign tm_dsc_if.tm_dsc_sts_irq_arm      = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_irq_arm;
+  assign tm_dsc_if.tm_dsc_sts_func         = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_func;
+  assign tm_dsc_if.tm_dsc_sts_pidx         = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_pidx;
+  assign tm_dsc_if.tm_dsc_sts_rdy          = `XLNOC_DUT_INST.ctrl1_ep_i.cpm6_qdma_0.inst.cpm6_qdma_inst.tm_dsc_sts_rdy;
+  assign tm_dsc_if.tm_dsc_sts_vio_dsc_crdt = 1'b0;
+  assign tm_dsc_if.tm_dsc_sts_vio_en       = 1'b0;
+  assign tm_dsc_if.tm_dsc_sts_vio_hw_db    = 1'b0;
+  assign tm_dsc_if.tm_dsc_sts_vio_sw_db    = 1'b0;
+  assign tm_dsc_if.tm_dsc_sts_vio_avl_flg  = 1'b0;
+  initial uvm_pkg::uvm_config_db#(virtual qdma_periph_tm_dsc_if)::set(null, "*", "vif_tm_dsc_sts", tm_dsc_if);
 endmodule
