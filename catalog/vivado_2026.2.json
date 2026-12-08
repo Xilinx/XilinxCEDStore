@@ -233,7 +233,7 @@
         "name": "Versal_CPM6_CXL_RP",
         "display": "Versal CPM6 Compute Express Link (CXL) Root Port (RP)",
         "latest_revision": "2.0",
-        "commit_id": "6991dabff57093e172d1a45bdf0eb1d4ceb91cf6",
+        "commit_id": "d2131f7d74b1595cf054c683f2e6b1d6b8e806ec",
         "revisions": [
           {
             "revision": "1.0",
@@ -243,7 +243,7 @@
           },
           {
             "revision": "2.0",
-            "commit_id": "6991dabff57093e172d1a45bdf0eb1d4ceb91cf6",
+            "commit_id": "d2131f7d74b1595cf054c683f2e6b1d6b8e806ec",
             "date": "09-11-2026:14:13:30",
             "history": "Added board Versal CPM6 Compute Express Link (CXL) Root Port (RP) v2.0"
           }
