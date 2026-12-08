@@ -1,6 +1,5 @@
-// pswizard_connect.v -- direct instantiation + explicit hierarchical
-// port connections for bind_pswizard, replacing the SV `bind` previously used
-// (see bind.pswizard.sv, trailing bind statement removed).
+// pswizard_connect.v -- instantiates bind_pswizard (defined in
+// bind.pswizard.sv) with explicit hierarchical port connections.
 // Elaborated as its own additional -top target, no SV bind -- same pattern as
 // tb/xlnoc_connect.v.
 module pswizard_connect ();

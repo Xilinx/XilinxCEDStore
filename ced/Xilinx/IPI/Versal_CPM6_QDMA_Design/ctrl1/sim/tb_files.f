@@ -117,12 +117,11 @@ tb/tb_top.sv
 // defined. Elaborated as its own -top target, not included by anything.
 tb/xlnoc_connect.v
 
-// Same pattern as xlnoc_connect.v: direct instantiation + explicit
-// hierarchical port connections, replacing the bind statements previously
-// in bind.pswizard.sv/bind.qdma_periph.sv/bind.qdma_boundary_probe.sv (the
-// module definitions in those files, compiled above, are unchanged -- only
-// their trailing bind statements were removed). Each needs `XLNOC_DUT_INST,
-// so compiled after tb_top.sv for the same reason as xlnoc_connect.v.
+// Same pattern as xlnoc_connect.v: each file instantiates a monitor module
+// (defined in bind.pswizard.sv/bind.qdma_periph.sv/bind.qdma_boundary_probe.sv,
+// compiled above) with explicit hierarchical port connections. Each needs
+// `XLNOC_DUT_INST, so it is compiled after tb_top.sv for the same reason as
+// xlnoc_connect.v.
 verif/pswizard_agent/pswizard_connect.v
 verif/qdma_periph_agent/qdma_periph_connect.v
 verif/qdma_boundary_probe/qdma_boundary_probe_connect.v

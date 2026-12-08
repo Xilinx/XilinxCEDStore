@@ -9,9 +9,9 @@
 // Vivado at launch_simulation time), NOT ctrl1_qdma_ep directly. Without the
 // sim_wrapper's xlnoc instance and its hierarchical npp_in/npp_out
 // cross-wiring into axi_noc2_0, the NoC Packet Protocol ports are left
-// floating and the axi_noc2_0 NMU's own protection checker fires a hard
-// Fatal at time ~19ns ("noc_valid on npp_in
-// interface should not be unconnected / unknown").
+// floating and the axi_noc2_0 NMU's own protection checker fires a fatal
+// error at simulation start ("noc_valid on npp_in interface should not be
+// unconnected / unknown").
 // The sim_wrapper has the IDENTICAL external port list as ctrl1_qdma_ep
 // (same 6 ports) since it only adds internal NoC wiring, so instantiating
 // it in place of the bare BD wrapper is a drop-in swap -- no port changes.

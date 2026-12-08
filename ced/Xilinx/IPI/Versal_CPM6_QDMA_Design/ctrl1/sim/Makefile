@@ -55,12 +55,10 @@ DUMP_START_TIME ?= 362us
 ## watchdog/completion logic does.
 RUN_DURATION ?=
 ## ----------------------------------------------------------------------------
-## SIM -- choose the simulator. vcs (default) and questa are both first-class
-## targets: the VCS path is unchanged from before this option existed; the
-## Questa path mirrors the proven ctrl1_st/sim/Makefile design (own
-## vlib/vlog/vopt/vsim steps, same PARG/PL0_CLK/WIDTH/CTRL_SPEED
-## auto-detection). Any other value is a hard error -- it must not silently
-## fall back to either simulator.
+## SIM -- choose the simulator: vcs (default) or questa. The Questa path runs
+## its own vlib/vlog/vopt/vsim steps with the same PARG plusargs and the same
+## PL0_CLK/WIDTH/CTRL_SPEED auto-detection. Any other value is an error; it
+## never falls back to either simulator.
 ## ----------------------------------------------------------------------------
 SIM ?= vcs
 ifeq ($(filter $(SIM),vcs questa),)
@@ -98,12 +96,10 @@ VIVADO_SIM := $(shell find $(PROJ_ROOT) -path "*/simv.daidir" -prune -o -path "*
 else ifeq ($(SIM),questa)
 VIVADO_SIM := $(abspath $(shell find $(PROJ_ROOT) -path "*/sim_1/behav/questa" -type d -print 2>/dev/null | head -1))
 endif
-## CLIBS stays bare `clibs/` for VCS (unchanged, zero regression risk; lives
-## in sim/, consistent with its existing SIM_SETUP/sim_setup.setup bridge).
-## For Questa, CLIBS lives INSIDE $(VIVADO_SIM) itself -- see ctrl1_st/sim/
-## Makefile's own comment for the full rationale (every vlib/vlog/vopt/vsim
-## command runs with `cd $(VIVADO_SIM) &&`, resolving bare logical names
-## through the one shared ini Vivado's own compile.sh already creates there).
+## CLIBS is clibs/ under sim/ for VCS (read through sim_setup.setup). For
+## Questa it is inside $(VIVADO_SIM): every vlib/vlog/vopt/vsim command runs
+## with `cd $(VIVADO_SIM) &&` and resolves bare logical names through the one
+## ini file Vivado's compile.sh creates there.
 ifeq ($(SIM),vcs)
   CLIBS := $(abspath clibs)
   SIM_SETUP := $(abspath sim_setup.setup)
@@ -172,8 +168,7 @@ endif
 # cpm6_qdma_params_pkg's VF_OFFSET defaults to NUM_PF and any VF-aware test resolves
 # fnc->pfn/vfn against the wrong function numbers. The 2026.2 block design removes the
 # VFG0_FIRST_VF_OFFSET property entirely (defaults to NUM_PF on the DUT side too), so
-# this override must NOT be defined there -- an unconditional define made the
-# testbench's fnc->vfn resolution diverge from what the 2026.2 DUT implements.
+# this override must NOT be defined there.
 CDEF := +define+CPM6_VIVADO         \
         +define+PCIE_LINK_PIPE       \
         +define+APCI_MAX_DATA_WIDTH=8
@@ -227,8 +222,8 @@ endif
 ## into a per-run ODIR one level under sim/ (where "../lib" lands correctly),
 ## but Questa's cds straight into $(VIVADO_SIM) (sim_1/behav/questa, several
 ## levels deeper), where the same relative reference resolves to the wrong
-## directory entirely (confirmed in ctrl1_st: vsim-3763, DPI library file
-## not found).
+## directory entirely (Questa then reports vsim-3763, DPI library file not
+## found).
 SIM_SO := -sv_lib $(abspath lib)/date -sv_lib $(abspath lib)/socket_dpi
 
 ## =============================================================================
@@ -392,13 +387,11 @@ else ifeq ($(SIM),questa)
 UVM_HOME_QUESTA := $(QUESTA_HOME)/verilog_src/uvm-1.1d/src
 
 ## Every vlib/vlog command below runs with `cd $(VIVADO_SIM) &&` first and
-## uses bare logical names (work/uvm/avery/uvma_agents/cpm6_secip) -- the
-## proven design from ctrl1_st/sim/Makefile. Two gaps in Vivado's own Questa
-## generation, confirmed there by direct build evidence, are worked around
-## below: the modelsim.ini others= chain for the unisim library, and an
-## explicit glbl compile (Vivado's Questa compile.sh, unlike its VCS
-## sibling, never compiles the glbl module it still generates as a plain
-## source file).
+## uses bare logical names (work/uvm/avery/uvma_agents/cpm6_secip). Two gaps
+## in Vivado's Questa generation are worked around below: the modelsim.ini
+## others= chain for the unisim library, and an explicit glbl compile
+## (Vivado's Questa compile.sh, unlike its VCS sibling, never compiles the
+## glbl module it still generates as a plain source file).
 c compile: _check_env _check_vivado
 	@echo ""
 	@echo "=== COMPILE STEP 1/4: UVM + Avery + uvma_agents Libraries ==="
@@ -528,8 +521,7 @@ else ifeq ($(SIM),questa)
 ## (compile.sh's own questa_lib/msim output) and vendor-precompiled ones
 ## (when the Questa version at generation time matches
 ## QUESTA_COMPILED_LIBS's own compiled version, Vivado resolves most IP/BD
-## libraries straight from there instead of compiling them locally) -- see
-## ctrl1_st/sim/Makefile's own comment for the full confirmed rationale.
+## libraries straight from there instead of compiling them locally).
 o opt: _check_env _check_setup
 	@echo ""
 	@echo "=== OPTIMIZE: Elaborating ==="
@@ -567,15 +559,10 @@ s sim: _check_env _check_simv _check_setup
 	        echo '# Delay dump start past CDO load -- see DUMP_START_TIME (Makefile).' >> uclirun.do; \
 	        echo 'run $(DUMP_START_TIME)' >> uclirun.do; \
 	        echo 'fsdbDumpfile "waves.fsdb"' >> uclirun.do; \
-	        echo '# depth 0 dumps ONLY tb_top''s own signals, nothing beneath it -- this must' >> uclirun.do; \
-	        echo '# reach real hierarchy.' >> uclirun.do; \
+	        echo '# Depth 9 from tb_top reaches the cpm6_qdma_0 IP ports (cpm6_qdma_0/inst);' >> uclirun.do; \
+	        echo '# the IP internals are not dumped. fsdbDumpvars syntax is [depth] [instance]' >> uclirun.do; \
+	        echo '# [options]: a bare "+all" in place of the depth parses as depth 0.' >> uclirun.do; \
 	        echo 'fsdbDumpvars 9 tb_top +all +mda +packedmda +struct' >> uclirun.do; \
-	        echo '# cpm6_qdma_0 is a SIBLING BD cell of ps_wizard_0 (not nested under it) --' >> uclirun.do; \
-	        echo '# depth 9 from tb_top only reaches cpm6_qdma_0/inst.' >> uclirun.do; \
-	        echo '# fsdbDumpvars syntax is [depth] [instance] [options] -- depth must be a' >> uclirun.do; \
-	        echo '# number, not "+all" -- a bare "+all" silently parses as depth 0 (no' >> uclirun.do; \
-	        echo '# descendants) and reports no error.' >> uclirun.do; \
-	        echo 'fsdbDumpvars 999 tb_top.ctrl_inst.dut_inst.ctrl1_ep_i.cpm6_qdma_0.inst +all +mda +packedmda +struct' >> uclirun.do; \
 	    else \
 	        echo 'dump -file inter.vpd -type VPD' >> uclirun.do; \
 	        echo 'dump -add tb_top -depth 0' >> uclirun.do; \
@@ -607,12 +594,12 @@ s sim: _check_env _check_simv _check_setup
 
 else ifeq ($(SIM),questa)
 ## Runs directly in $(VIVADO_SIM) (no separate per-run ODIR, unlike the VCS
-## target above) -- the proven ctrl1_st/sim/Makefile design. dut_config.sv's
-## create_test_cdo()/resolve_gt_config() hardcode their Vivado-generated-file
-## copies as "../<name>" -> "<name>", assuming a directory one level below
-## where the real .cdo/.mem files live (satisfied for VCS by its ODIR-under-
-## sim/ convention); Vivado exports those files directly into $(VIVADO_SIM)
-## itself here, so they are staged one level up before launching vsim.
+## target above). dut_config.sv's create_test_cdo()/resolve_gt_config()
+## hardcode their Vivado-generated-file copies as "../<name>" -> "<name>",
+## assuming a directory one level below where the real .cdo/.mem files live
+## (satisfied for VCS by its ODIR-under-sim/ convention); Vivado exports those
+## files directly into $(VIVADO_SIM) itself here, so they are staged one level
+## up before launching vsim.
 s sim: _check_env _check_simv _check_setup
 	@echo ""
 	@echo "=== SIMULATE: Running $(TEST) ==="
@@ -689,7 +676,7 @@ distclean: fullclean
 ## Internal checks
 ## ---------------------------------------------------------------------------
 ## Every variable checked here is the customer's own responsibility to set
-## (see README.txt "Getting Started") -- these targets only check existence,
+## (see README.md, "Getting Started") -- these targets only check existence,
 ## they never set or override any of them, for either simulator.
 ifeq ($(SIM),vcs)
 _check_env:

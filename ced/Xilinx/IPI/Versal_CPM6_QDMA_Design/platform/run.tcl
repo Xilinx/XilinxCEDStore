@@ -17,14 +17,14 @@
 #
 # SIMPLEST (a design that already has a ps_wizard): just source this file AFTER the block design is built (Tcl console, or the last line
 # of your BD script). Nothing else to call. Turn off: set ::platform_auto_disable 1 first.
-#   * the design HAS an axi_noc2 (DMA, CXL, RP): it attaches the PS ports to your NoC, gives the PS cores your DDR / NoC-attached memories at
+#   * the design HAS an axi_noc2: it attaches the PS ports to your NoC, gives the PS cores your DDR / NoC-attached memories at
 #     your own addresses (cores that cannot reach them are excluded) and validates.
-#   * the design has NO axi_noc2 (e.g. the original BMD): it builds everything -- the platform PS peripherals (your own settings win), the NoC with
+#   * the design has NO axi_noc2: it builds everything -- the platform PS peripherals (your own settings win), the NoC with
 #     the PS ports, a BRAM on the NoC, the address plan -- and validates. The only choice is DDR: set ::platform_ddr 1 first to add the
 #     LPDDR5 DDR (adds top-level ports); without it there is no DDR.
 # It does nothing on a design that has no ps_wizard yet, so it is also safe to source at the top of a BD script (USAGE A / B below).
 #
-# USAGE A -- your CED has no NoC (e.g. BMD). Inside create_root_design:
+# USAGE A -- your CED has no NoC. Inside create_root_design:
 #   platform_create_ports   $ddr          ;# LPDDR5 / sys_clk ports (only when $ddr is 1)
 #   set noc [platform_create_noc $ddr]    ;# NoC cell with the 8 PS ports (+ DDR memory controller), before the PS cell
 #   set_property -dict [concat [platform_ps_props] [list <your ps_wizard props>]] $ps_wizard_0   ;# platform FIRST, yours last
@@ -33,7 +33,7 @@
 #   platform_assign_addr    $ps $noc $ddr ;# create-mode address plan (DDR @0x0 2G for the 8 PS cores), under "Create address segments"
 #   Own ports on top:  platform_noc_add $noc [list [dict create kind master|slave pin <bd pin> clk <clk pin> category pl]]
 #
-# USAGE B -- your CED already has its own axi_noc2 (e.g. DMA, CXL, RP):
+# USAGE B -- your CED already has its own axi_noc2:
 #   set_property -dict [concat [platform_ps_props] [list <your ps_wizard props>]] $ps_wizard_0
 #   ... build your own NoC and connections ...
 #   platform_noc_attach $ps $noc          ;# adds only the PS ports you have not connected, on the next free indices;
@@ -48,7 +48,6 @@
 #        platform_noc_add platform_noc_attach platform_noc_route platform_noc_assign_ddr platform_noc_exclude_ddr
 #        platform_add_bram platform_create_noc platform_assign_addr platform_auto_plan platform_auto
 # Known limits: the RPUs and PSM cannot reach NoC-attached PL memory (their NoC windows are only 0x0 2G and 0xE000_0000 256M).
-# Maintained by hand from now on (it was first derived from Versal_CPM6_SoC_Platform_Design/design_1_bd.tcl, 2026-10-13).
 
 # Folder this file was sourced from (the DDR constraints file lives in <platform_dir>/constrs).
 set ::platform_dir [file dirname [file normalize [info script]]]
@@ -199,7 +198,7 @@ proc platform_create_bram {} {
 # CONNECTIONS/DEST_IDS routing tables are all computed here, nothing is hardcoded per design.
 #
 # Two modes:
-#   create  platform_noc_create   no NoC in the design yet (e.g. BMD): build it with the PS ports (+ DDR).
+#   create  platform_noc_create   no NoC in the design yet: build it with the PS ports (+ DDR).
 #   attach  platform_noc_attach   the parent already has a NoC: add only the PS ports it has not connected, on the
 #                                 next free indices, routed to the parent's existing masters / memory controller.
 # Where the platform and a parent set the same thing, the parent wins (the parent's own ports, routing and
@@ -608,7 +607,7 @@ proc platform_create_noc {ddr_enabled} {
 }
 
 # CREATE MODE address plan (the platform builds the NoC, so the platform decides): default assignment for everything, then the DDR at
-# 0x0, 2G for all 8 PS address spaces. It is called from the BD script of a CED that used platform_create_noc (BMD) -- not from auto
+# 0x0, 2G for all 8 PS address spaces. It is called from the BD script of a CED that used platform_create_noc -- not from auto
 # mode, which follows the PARENT's addresses instead (platform_auto_plan below).
 proc platform_assign_addr {ps noc ddr_enabled} {
   assign_bd_address

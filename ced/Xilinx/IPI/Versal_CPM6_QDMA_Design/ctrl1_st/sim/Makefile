@@ -14,12 +14,10 @@
 ## =============================================================================
 
 ## ----------------------------------------------------------------------------
-## SIM -- choose the simulator. vcs (default) and questa are both first-class
-## targets: the VCS path is unchanged from before this option existed; the
-## Questa path mirrors its structure (own vlib/vlog/vopt/vsim steps, same
-## PARG/CFG_PARG plusarg construction, same PL0_CLK/WIDTH/CTRL_SPEED
-## auto-detection). Any other value is a hard error -- it must not silently
-## fall back to either simulator.
+## SIM -- choose the simulator: vcs (default) or questa. The Questa path runs
+## its own vlib/vlog/vopt/vsim steps with the same PARG/CFG_PARG plusargs and
+## the same PL0_CLK/WIDTH/CTRL_SPEED auto-detection. Any other value is an
+## error; it never falls back to either simulator.
 ## ----------------------------------------------------------------------------
 SIM ?= vcs
 ifeq ($(filter $(SIM),vcs questa),)
@@ -120,13 +118,10 @@ VIVADO_SIM := $(shell find $(PROJ_ROOT) -path "*/simv.daidir" -prune -o -path "*
 else ifeq ($(SIM),questa)
 VIVADO_SIM := $(abspath $(shell find $(PROJ_ROOT) -path "*/sim_1/behav/questa" -type d -print 2>/dev/null | head -1))
 endif
-## CLIBS stays bare `clibs/` for VCS (unchanged, zero regression risk; lives in
-## sim/, consistent with its existing SIM_SETUP/sim_setup.setup bridge).
+## CLIBS is clibs/ under sim/ for VCS (read through sim_setup.setup).
 ## For Questa, CLIBS lives INSIDE $(VIVADO_SIM) itself (clibs/ alongside
-## Vivado's own questa_lib/), not in sim/ -- this matches the proven,
-## already-working Questa recipe exactly (uvma-pcie-sim-framework/cpm6/sim/
-## Makefile's own SIM_WORK_DIR/CLIBS_PATH convention): every vlib/vlog/vopt/
-## vsim command for Questa runs with `cd $(VIVADO_SIM) &&` first, so each
+## Vivado's own questa_lib/), not in sim/: every vlib/vlog/vopt/vsim command
+## for Questa runs with `cd $(VIVADO_SIM) &&` first, so each
 ## `vlib <relative-or-absolute-path>` auto-registers into the ONE shared
 ## modelsim.ini Vivado's own compile.sh already creates there (via its own
 ## first step, `vlib questa_lib/work` + `vlib questa_lib/msim`). Bare logical
@@ -139,11 +134,10 @@ ifeq ($(SIM),vcs)
 else ifeq ($(SIM),questa)
   CLIBS := $(VIVADO_SIM)/clibs
   ## Questa's own default project-local ini filename is version-dependent
-  ## (confirmed: 2025.2 defaults to modelsim.ini, 2026.2 defaults to
-  ## questa.ini) -- the MODELSIM environment variable is the standard,
-  ## version-portable way to force every Questa tool invocation, including
-  ## compile.sh's own subprocess calls, onto one fixed ini file regardless
-  ## of that default.
+  ## (Questa 2025.2 defaults to modelsim.ini, 2026.2 to questa.ini) -- the
+  ## MODELSIM environment variable is the standard, version-portable way to
+  ## force every Questa tool invocation, including compile.sh's own subprocess
+  ## calls, onto one fixed ini file regardless of that default.
   MODELSIM := $(VIVADO_SIM)/modelsim.ini
   export MODELSIM
 endif
@@ -243,7 +237,7 @@ endif
 ## a per-run ODIR one level under sim/ (where "../lib" lands correctly), but
 ## Questa's cds straight into $(VIVADO_SIM) (sim_1/behav/questa, three levels
 ## deeper), where the same relative reference resolves to the wrong directory
-## entirely (confirmed: vsim-3763, DPI library file not found).
+## entirely (Questa then reports vsim-3763, DPI library file not found).
 SIM_SO := -sv_lib $(abspath lib)/date -sv_lib $(abspath lib)/socket_dpi
 
 ## =============================================================================
@@ -406,27 +400,21 @@ _gen_sim_setup:
 	@echo "    sim_setup.setup generated"
 
 else ifeq ($(SIM),questa)
-## UVM_HOME_QUESTA is tool-provided (ships inside the Questa install itself,
-## same category as $(QUESTA_HOME)), not a customer-configured variable --
-## matches the proven pattern already used by this project's own Questa
-## regression Makefile (uvma-pcie-sim-framework/cpm6/sim/Makefile).
+## UVM_HOME_QUESTA is tool-provided (it ships inside the Questa install, like
+## $(QUESTA_HOME)); it is not a variable you set.
 UVM_HOME_QUESTA := $(QUESTA_HOME)/verilog_src/uvm-1.1d/src
 
-## Every vlib/vlog command below runs with `cd $(VIVADO_SIM) &&` first and
-## uses bare logical names (work/uvm/avery/uvma_agents/cpm6_secip) -- this is
-## the proven, already-working design (confirmed against the real
-## uvma-pcie-sim-framework/cpm6/sim/Makefile): Vivado's own compile.sh
-## already creates and uses a local
-## modelsim.ini in that directory (via its own first step, `vlib
-## questa_lib/work` + `vlib questa_lib/msim`), and every `vlib`/`vmap` run
-## from the SAME directory auto-registers into that SAME shared ini file --
-## no separate bridging/sim_setup.setup file, no -modelsimini override, no
-## sim/-local work library. Reusing Vivado's own "work" library this way also
-## means the testbench "work" library IS Vivado's library -- do not create a
-## second one.
+## Every vlib/vlog command below runs with `cd $(VIVADO_SIM) &&` first and uses
+## bare logical names (work/uvm/avery/uvma_agents/cpm6_secip): Vivado's own
+## compile.sh already creates and uses a local modelsim.ini in that directory
+## (via its own first step, `vlib questa_lib/work` + `vlib questa_lib/msim`),
+## and every `vlib`/`vmap` run from the SAME directory auto-registers into that
+## SAME shared ini file -- no separate bridging/sim_setup.setup file, no
+## -modelsimini override, no sim/-local work library. Reusing Vivado's own
+## "work" library this way also means the testbench "work" library IS Vivado's
+## library -- do not create a second one.
 ##
-## Two gaps in Vivado's own Questa generation, both confirmed by direct build
-## evidence, are worked around below:
+## Two gaps in Vivado's Questa generation are worked around below:
 ## - Vivado's precompiled-library lookup for Questa does not always wire the
 ##   project's compxlib.questa_compiled_library_dir setting into a usable
 ##   mapping, so the modelsim.ini compile.sh creates chains `others` to
@@ -482,20 +470,18 @@ c compile: _check_env _check_vivado
 	fi
 	@echo ""
 	@echo "=== COMPILE STEP 2/4: Vivado DUT ==="
-	## Base the pre-seeded ini on Questa's own default modelsim.ini rather than
-	## a from-scratch minimal one -- a minimal ini lacking the [Version]
-	## stanza caused Questa's own compiled-library freshness check to
-	## misfire (vcom-13 "Recompile unisim.vcomponents because ... have
-	## changed") even though the vendor library itself was never stale.
+	## Base the pre-seeded ini on Questa's default modelsim.ini: without its
+	## [Version] stanza, Questa's compiled-library freshness check reports
+	## vcom-13 ("Recompile unisim.vcomponents because ... have changed") for an
+	## up-to-date vendor library.
 	@if [ ! -f $(VIVADO_SIM)/modelsim.ini ]; then \
 	    cp $(QUESTA_HOME)/modelsim.ini $(VIVADO_SIM)/modelsim.ini; \
 	    chmod u+w $(VIVADO_SIM)/modelsim.ini; \
 	    sed -i "/^\[Library\]/a others = $(QUESTA_COMPILED_LIBS)/questa.ini" $(VIVADO_SIM)/modelsim.ini; \
 	fi
-	## compile.sh's own first step (vlib questa_lib/work) does not create the
-	## questa_lib/ parent itself -- it only exists because Vivado's project
-	## generation happened to leave an empty one behind. Recreate it
-	## defensively so a from-scratch/cleaned sim dir does not fail here.
+	## compile.sh's first step (vlib questa_lib/work) does not create the
+	## questa_lib/ parent; create it here so a cleaned sim directory still
+	## compiles.
 	@mkdir -p $(VIVADO_SIM)/questa_lib
 	@if [ ! -d $(VIVADO_SIM)/questa_lib/msim/xil_defaultlib ]; then \
 	    echo "    Running Vivado compile.sh ..."; \
@@ -573,23 +559,21 @@ else ifeq ($(SIM),questa)
 ## Unlike VCS -- where every IP/BD library compile.sh creates is implicitly
 ## searchable through sim_setup.setup's OTHERS= chain -- Questa's vopt only
 ## resolves a bare module instantiation through a library it was explicitly
-## told to search with -L. Reusing compile.sh wholesale (rather than
-## consolidating everything into one library, as the proven reference
-## Makefile's DUT_CLIBS=ONE path does) means there are as many such libraries
-## as compile.sh created, and the set changes with IP versions, so the list
-## is built here by enumerating compile.sh's own questa_lib/msim output
-## rather than naming each library -- mirrors the same enumerate-what-
+## told to search with -L. Reusing compile.sh wholesale means there are as many
+## such libraries as compile.sh created, and the set changes with IP versions,
+## so the list is built here by enumerating compile.sh's own questa_lib/msim
+## output rather than naming each library -- mirrors the same enumerate-what-
 ## compile.sh-created idea the VCS target's own _gen_sim_setup already uses.
 ## When the Questa version active at generation time matches
 ## QUESTA_COMPILED_LIBS's own compiled version, Vivado resolves most IP/BD
 ## libraries straight from that precompiled vendor directory instead of
-## compiling them locally (confirmed: compile.sh then only populates
-## xil_defaultlib + cpm6_secip in questa_lib/msim, yet vopt still needs
-## every one of those vendor libraries on its own search list -- e.g.
-## sc_util_v1_1_0, noc2_nps_v1_0_3 -- which questa_lib/msim alone no longer
-## has). Enumerate the vendor questa.ini's own [Library] section the same
-## way, so the -L list covers both locally-compiled and vendor-precompiled
-## libraries regardless of which path Vivado took for a given IP.
+## compiling them locally (compile.sh then only populates xil_defaultlib +
+## cpm6_secip in questa_lib/msim, yet vopt still needs every one of those
+## vendor libraries on its own search list -- e.g. sc_util_v1_1_0,
+## noc2_nps_v1_0_3 -- which questa_lib/msim alone no longer has). Enumerate the
+## vendor questa.ini's own [Library] section the same way, so the -L list
+## covers both locally-compiled and vendor-precompiled libraries regardless of
+## which path Vivado took for a given IP.
 o opt: _check_env _check_setup
 	@echo ""
 	@echo "=== OPTIMIZE: Elaborating ==="
@@ -627,15 +611,10 @@ s sim: _check_env _check_simv _check_setup
 	        echo '# Delay dump start past CDO load -- see DUMP_START_TIME (Makefile).' >> uclirun.do; \
 	        echo 'run $(DUMP_START_TIME)' >> uclirun.do; \
 	        echo 'fsdbDumpfile "waves.fsdb"' >> uclirun.do; \
-	        echo '# depth 0 dumps ONLY tb_top''s own signals, nothing beneath it -- this must' >> uclirun.do; \
-	        echo '# reach real hierarchy.' >> uclirun.do; \
+	        echo '# Depth 9 from tb_top reaches the cpm6_qdma_0 IP ports (cpm6_qdma_0/inst);' >> uclirun.do; \
+	        echo '# the IP internals are not dumped. fsdbDumpvars syntax is [depth] [instance]' >> uclirun.do; \
+	        echo '# [options]: a bare "+all" in place of the depth parses as depth 0.' >> uclirun.do; \
 	        echo 'fsdbDumpvars 9 tb_top +all +mda +packedmda +struct' >> uclirun.do; \
-	        echo '# cpm6_qdma_0 is a SIBLING BD cell of ps_wizard_0 (not nested under it) --' >> uclirun.do; \
-	        echo '# depth 9 from tb_top only reaches cpm6_qdma_0/inst.' >> uclirun.do; \
-	        echo '# fsdbDumpvars syntax is [depth] [instance] [options] -- depth must be a' >> uclirun.do; \
-	        echo '# number, not "+all" -- a bare "+all" silently parses as depth 0 (no' >> uclirun.do; \
-	        echo '# descendants) and reports no error.' >> uclirun.do; \
-	        echo 'fsdbDumpvars 999 tb_top.ctrl_inst.dut_inst.ctrl1_ep_i.cpm6_qdma_0.inst +all +mda +packedmda +struct' >> uclirun.do; \
 	    else \
 	        echo 'dump -file inter.vpd -type VPD' >> uclirun.do; \
 	        echo 'dump -add tb_top -depth 0' >> uclirun.do; \
@@ -667,12 +646,10 @@ s sim: _check_env _check_simv _check_setup
 
 else ifeq ($(SIM),questa)
 ## Runs directly in $(VIVADO_SIM) (no separate per-run ODIR, unlike the VCS
-## target above) -- matches the proven Questa recipe exactly, and keeps
-## "work"/uvm/avery/uvma_agents/cpm6_secip resolvable as
-## bare logical names via that directory's own modelsim.ini without needing
-## an -modelsimini override. Each run's questa.vsim.log is overwritten by the
-## next -- acceptable for now; a timestamped-ODIR convention can be added
-## later as a separate, explicitly-approved enhancement.
+## target above), which keeps "work"/uvm/avery/uvma_agents/cpm6_secip
+## resolvable as bare logical names via that directory's own modelsim.ini
+## without an -modelsimini override. Each run's questa.vsim.log is overwritten
+## by the next run.
 s sim: _check_env _check_simv _check_setup
 	@echo ""
 	@echo "=== SIMULATE: Running $(TEST) ==="
@@ -680,9 +657,9 @@ s sim: _check_env _check_simv _check_setup
 	@echo "    PL0_CLK : $(PL0_CLK)"
 	@echo "    CONFIG  : $(CONFIG)"
 	## dut_config.sv's create_test_cdo()/resolve_gt_config() hardcode their
-	## Vivado-generated-file copies as "../<name>" -> "<name>" (confirmed:
-	## UVM_FATAL ERRCALL "Return value non-zero: cp ../..." for both .cdo
-	## and .mem otherwise) -- the same assumption VCS's own ODIR-under-sim/
+	## Vivado-generated-file copies as "../<name>" -> "<name>" (otherwise the
+	## run stops with UVM_FATAL ERRCALL "Return value non-zero: cp ../..." for
+	## the .cdo and .mem files) -- the same assumption VCS's own ODIR-under-sim/
 	## convention satisfies, since Vivado exports the real files directly
 	## into $(VIVADO_SIM) itself. Stage them one level up so those
 	## hardcoded references resolve.
@@ -757,7 +734,7 @@ distclean: fullclean
 ## Internal checks
 ## ---------------------------------------------------------------------------
 ## Every variable checked here is the customer's own responsibility to set
-## (see README.txt "Getting Started") -- these targets only check existence,
+## (see README.md, "Getting Started") -- these targets only check existence,
 ## they never set or override any of them, for either simulator.
 ifeq ($(SIM),vcs)
 _check_env:
@@ -814,7 +791,7 @@ _check_vivado:
 	    echo ""; echo "ERROR: compile.sh not found."; \
 	    echo "       Run launch_simulation -scripts_only in Vivado first."; echo ""; exit 1; fi
 
-## "work" is never explicitly mapped in modelsim.ini (confirmed: no bare
+## "work" is never explicitly mapped in modelsim.ini (there is no bare
 ## `work = ...` entry), so vopt/vsim's own `-work work` falls back to
 ## Questa's built-in default -- a literal ./work directory relative to
 ## $(VIVADO_SIM), not a `<name>.cf`-suffixed path.

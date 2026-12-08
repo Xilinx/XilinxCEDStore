@@ -1,6 +1,5 @@
-// qdma_periph_connect.v -- direct instantiation + explicit hierarchical
-// port connections for bind_qdma_periph, replacing the SV `bind` previously used
-// (see bind.qdma_periph.sv, trailing bind statement removed).
+// qdma_periph_connect.v -- instantiates bind_qdma_periph (defined in
+// bind.qdma_periph.sv) with explicit hierarchical port connections.
 // Elaborated as its own additional -top target, no SV bind -- same pattern as
 // tb/xlnoc_connect.v.
 module qdma_periph_connect ();

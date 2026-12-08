@@ -1,6 +1,6 @@
-// qdma_boundary_probe_connect.v -- direct instantiation + explicit hierarchical
-// port connections for qdma_boundary_probe, replacing the SV `bind` previously used
-// (see bind.qdma_boundary_probe.sv, trailing bind statement removed).
+// qdma_boundary_probe_connect.v -- instantiates qdma_boundary_probe
+// (defined in bind.qdma_boundary_probe.sv) with explicit hierarchical
+// port connections.
 // Elaborated as its own additional -top target, no SV bind -- same pattern as
 // tb/xlnoc_connect.v.
 module qdma_boundary_probe_connect ();
