@@ -18,7 +18,7 @@ WHAT A SIMULATION DOES
     into each CPI datapath's AXI interface (axi4_sim_if), which replace the
     hardware's custom AXI traffic generators, through pl_axi_cpi_bridge_<N>
     and the CPM6 CXL TL IP, through the CPM6 hard IP, and across the link to
-    the VIP's memory.
+    the VIP's memory, with responses returning along the same datapath.
   * Link-up and enumeration take about 150 us of simulated time, so even the
     smallest test simulates ~155 us.
 
@@ -31,8 +31,8 @@ REQUIREMENTS
   * Synopsys VCS or Siemens QuestaSim
   * Contact IP marketing for the supported tool versions and additional
     details.
-  * CPM6 SecureIP (QuestaSim only): download it through AMD Lounge access, then
-    set SIP_PATH in the generated Makefile (marked ATTN), or on the make
+  * CPM6 SecureIP (QuestaSim only): download it through AMD Lounge access, 
+    then set SIP_PATH in the generated Makefile (marked ATTN), or on the make
     command line (make ... SIP_PATH=<path>). SIP_PATH is not required for VCS.
 
 QUICK START (from the project directory that contains the Makefile)

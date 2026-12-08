@@ -8,9 +8,10 @@ Versal_CPM6_CXL_RP_wrapper DUT (
   .ctrl1_gt_refclk_0_clk_n(refclk_1_n),
   .ctrl1_gt_refclk_0_clk_p(refclk_1_p),
   // VPK360 GPIO
-  .gpio_pb ('0), //4 pushbuttons
-  .gpio_dip('0), //4 DIP switches
+  .gpio_btn('0), //5 pushbuttons
+  .gpio_sw ('0), //4 DIP switches
   .gpio_led(  )  //8 LEDs
 );
 
-`define XLNOC_DUT_INST Versal_CPM6_CXL_RP_wrapper
+/* If NOC is present in the design, this must be added */
+//`define XLNOC_DUT_INST Versal_CPM6_CXL_RP_wrapper

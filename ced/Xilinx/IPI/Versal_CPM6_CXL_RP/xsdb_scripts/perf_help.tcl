@@ -15,7 +15,7 @@ namespace eval perf {
     connect       "select the DPC xsdb target"
     read_ram      "read all captured {cnt,tag} entries for one URAM"
     read_datapath "read_ram on all 4 interfaces for one cpi, printing each one's entry count"
-    get_ram_entries      "binary-search one URAM's entry count (fast, no entry decode)"
+    get_ram_entries      "read_ram for one URAM, returning just its entry count"
     get_datapath_entries "get_ram_entries on all 4 interfaces for one cpi"
     reset_ram     "reset one URAM's write pointer"
     reset_all     "reset_ram on every interface for the given (default: all) cpi(s)"
@@ -33,9 +33,15 @@ namespace eval perf {
   array set CMD_HELP {}
 
   set CMD_HELP(connect) [join {
-    {No args.}
+    {Usage: perf::connect ?target_index|name_pattern?}
     {}
-    {Selects the DPC (PMC Debug Packet Controller) xsdb target, printing}
+    {Optional target override: a plain integer is `targets -set <index>`;}
+    {anything else is a `targets -set -filter {name =~ ...}` pattern.}
+    {Default: {*DPC*}. With several devices on the JTAG chain a}
+    {pattern selects the first match -- run `targets` and pass an index to}
+    {pick a specific device.}
+    {}
+    {Selects the DPC (PMC Debug Packet Controller) xsdb target by default, printing}
     {the specific target index and name landed on (e.g. "target 2 (DPC)").}
     {Independent of design::connect -- it's purely a board-specific}
     {target-selection step.}
@@ -47,11 +53,10 @@ namespace eval perf {
     {  iface -- one of: f2a_req f2a_data a2f_data a2f_rsp}
     {  [chan] -- open Tcl channel to print the summary line to (default: stdout)}
     {}
-    {Prints "INFO: This may take several minutes." first -- up to}
-    {MAX_ENTRIES=4096 individual AXI-Lite reads over JTAG, one per entry.}
-    {Reads entries idx=0,1,2,... via AXI-Lite until an all-zero word is}
-    {seen (hardware guarantee: any index at/beyond the write pointer reads}
-    {back '0), or MAX_ENTRIES=4096 is reached. Prints a one-line summary}
+    {Reads the whole URAM (MAX_ENTRIES=4096 64-bit words) in a single}
+    {`mrd -size d` command, then keeps the entries before the first}
+    {all-zero word (hardware guarantee: any index at/beyond the write}
+    {pointer reads back '0). Prints a one-line summary}
     {("Datapath N | IFACE | Entries: n") before returning. Returns a list}
     {of {cnt tag} dicts in write (arrival) order.}
   } "\n"]
@@ -60,10 +65,9 @@ namespace eval perf {
     {Args:}
     {  cpi -- datapath index}
     {}
-    {Prints "INFO: This may take several minutes." first, then calls}
-    {perf::read_ram for all 4 interfaces on cpi (each of which prints its}
-    {own such notice too, plus its own "Datapath N | IFACE | Entries: n"}
-    {summary line). Purely a display command -- prints only, returns}
+    {Calls perf::read_ram for all 4 interfaces on cpi (each prints its own}
+    {"Datapath N | IFACE | Entries: n" summary line). Purely a display}
+    {command -- prints only, returns}
     {nothing; call perf::capture instead if you need the entries back.}
   } "\n"]
 
@@ -73,14 +77,9 @@ namespace eval perf {
     {  iface -- one of: f2a_req f2a_data a2f_data a2f_rsp}
     {  [chan] -- open Tcl channel to print the summary line to (default: stdout)}
     {}
-    {Fast alternative to perf::read_ram when you only need the entry COUNT,}
-    {not the decoded {cnt tag} entries themselves: binary-searches the}
-    {write-pointer boundary (same hardware guarantee read_ram relies on --}
-    {any index at/beyond the write pointer reads back all-zero) in}
-    {ceil(log2(MAX_ENTRIES+1))=12 probes instead of up to MAX_ENTRIES=4096}
-    {reads. Prints the same one-line summary as read_ram ("Datapath N |}
-    {IFACE | Entries: n"), but returns just the count (an integer), not a}
-    {list of entries.}
+    {Runs perf::read_ram and prints the same one-line summary ("Datapath N |}
+    {IFACE | Entries: n"), but returns just the count (an integer), not the}
+    {list of {cnt tag} entries.}
   } "\n"]
 
   set CMD_HELP(get_datapath_entries) [join {
@@ -89,8 +88,7 @@ namespace eval perf {
     {}
     {Calls perf::get_ram_entries for all 4 interfaces on cpi, so every}
     {interface prints its own "Datapath N | IFACE | Entries: n" summary}
-    {line (via binary search, not a full linear read). Purely a display}
-    {command -- prints only, returns nothing.}
+    {line. Purely a display command -- prints only, returns nothing.}
   } "\n"]
 
   set CMD_HELP(reset_ram) [join {
@@ -106,7 +104,8 @@ namespace eval perf {
 
   set CMD_HELP(reset_all) [join {
     {Args:}
-    {  [cpi_list] -- default: every cpi from design::get_cxl_indices.}
+    {  [cpi_list] -- default: every cpi from design::get_cxl_indices. "all" or {}}
+    {                also mean every cpi.}
     {}
     {Calls perf::reset_ram for all 4 interfaces on each listed cpi. Every}
     {element of cpi_list is checked before any URAM is reset, so a bad cpi}
@@ -127,7 +126,7 @@ namespace eval perf {
 
   set CMD_HELP(capture_all) [join {
     {Args:}
-    {  [cpi_list] -- default: every cpi.}
+    {  [cpi_list] -- default: every cpi. "all" or {} also mean every cpi.}
     {}
     {The multi-cpi form of capture: reads every requested cpi back-to-back}
     {(minimal skew) -- so bandwidth_all/report see data from one shared}
@@ -165,7 +164,7 @@ namespace eval perf {
 
   set CMD_HELP(bandwidth_all) [join {
     {Args:}
-    {  [cpi_list]     -- default: every cpi.}
+    {  [cpi_list]     -- default: every cpi. "all" or {} also mean every cpi.}
     {  [chan]         -- open Tcl channel to print to (default: stdout)}
     {  [cache_by_cpi] -- optional dict {cpi -> {iface -> entries}}, e.g. from}
     {                    perf::capture_all, to reuse instead of re-reading}
@@ -204,7 +203,7 @@ namespace eval perf {
 
   set CMD_HELP(report) [join {
     {Args:}
-    {  [cpi_list] -- default: every cpi.}
+    {  [cpi_list] -- default: every cpi. "all" or {} also mean every cpi.}
     {  [chan]     -- open Tcl channel to print to (default: stdout)}
     {}
     {Errors immediately (before touching any hardware) if design::get_clk_hz}
@@ -212,10 +211,7 @@ namespace eval perf {
     {without it. Call design::discover (auto-discovery) or}
     {design::set_clk_hz <hz> manually first.}
     {}
-    {Otherwise prints "INFO: This may take several minutes." first (always}
-    {to stdout, even when called via perf::report_to_file -- it's a live}
-    {status notice, not part of the saved report content). Orchestrator:}
-    {for each cpi, prints a "Datapath N" section with a}
+    {Otherwise, as an orchestrator: for each cpi, prints a "Datapath N" section with a}
     {one-row ASCII table (Entries | Min | Max | Median | Std. Dev., all ns),}
     {a full-width "-" rule separating the table from the "#"-bar histogram}
     {below it (up to 10 bins spanning min..max ns, counts aligned under the}
@@ -241,8 +237,8 @@ namespace eval perf {
 
   set CMD_HELP(report_to_file) [join {
     {Args:}
-    {  [cpi_list] -- default: every cpi.}
-    {  [filename] -- default: "latency_report.txt". Checked (directory exists,}
+    {  [cpi_list] -- default: every cpi. "all" or {} also mean every cpi.}
+    {  [filename] -- default: "perf_report.txt". Checked (directory exists,}
     {                writable) before any URAM is read.}
     {}
     {Identical to perf::report, but writes the whole report (tables,}
@@ -255,7 +251,7 @@ namespace eval perf {
 
   set CMD_HELP(get_raw) [join {
     {Args:}
-    {  [cpi_list] -- default: every cpi.}
+    {  [cpi_list] -- default: every cpi. "all" or {} also mean every cpi.}
     {}
     {Returns a nested dict: cpi -> iface -> list of {cnt tag} entry dicts,}
     {for all 4 interfaces on each listed cpi -- the same shape}
@@ -265,7 +261,7 @@ namespace eval perf {
 
   set CMD_HELP(raw_to_file) [join {
     {Args:}
-    {  [cpi_list] -- default: every cpi.}
+    {  [cpi_list] -- default: every cpi. "all" or {} also mean every cpi.}
     {  [ftype]    -- "txt" (default), "csv", or "yaml". Errors immediately}
     {                (before touching hardware or the filesystem) if not one}
     {                of these.}

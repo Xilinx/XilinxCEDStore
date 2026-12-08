@@ -43,6 +43,14 @@ if {$answer eq "Y"} {
       puts "INFO: datapath $cpi reported no errors"
     }
   }
+  # Errors are expected here (the device answers NXM accesses with errors),
+  # so the report is offered regardless.
+  puts -nonewline "Run perf::report now? (Y/N): "
+  flush stdout
+  set answer [string toupper [string trim [gets stdin]]]
+  if {$answer eq "Y"} {
+    perf::report
+  }
 } else {
   puts "INFO: not started -- run hwtg::ext_trigger_all (then hwtg::wait_done <cpi> per datapath) when ready."
 }

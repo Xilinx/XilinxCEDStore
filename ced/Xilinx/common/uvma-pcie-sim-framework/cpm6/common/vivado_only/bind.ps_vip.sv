@@ -1,3 +1,6 @@
+// Not all methods are implemented here (yet) to shim to PS VIP APIs. 
+// To find the APIs, go to a Vivado project's source file:
+//   <project>.gen/.../versal_cips_ps_vip_v1_0_1*_apis.sv
 interface ps_vip_api_if
   import uvm_pkg::*;
   import ps_vip_api_pkg::*;

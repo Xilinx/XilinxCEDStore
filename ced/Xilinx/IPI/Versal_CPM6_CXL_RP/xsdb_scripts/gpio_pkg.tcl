@@ -18,15 +18,22 @@ namespace eval gpio {
   variable REG_SW_IRQ_EDGE    0x044
   variable REG_SOFT_RESET     0x048   ;# write-only, self-clearing
 
-  variable NUM_LEDS 8
-  variable NUM_IN   4                 ;# pushbuttons, and DIP switches
+  # LEDs 3:0 are register controlled. LEDs 7:4 are driven purely by hardware
+  # (stepped by pushbutton gpio_btn[4]); they are read-only, visible in
+  # LED_VAL[7:4] (enable) and LED_MODE nibbles 4..7 (mode).
+  variable NUM_LEDS 4       ;# writable LEDs
+  variable NUM_ALL_LEDS 8   ;# readable LEDs
+
+  # Number of inputs per group, keyed by group name
+  variable NUM_IN
+  array set NUM_IN {btn 5 sw 4}
 
   # LED_MODE: one nibble per LED, LED i at [4i+3:4i]; nibble[1:0] is the
-  # mode and nibble[3:2] is reserved. Code 3 is reserved (acts as static).
+  # mode and nibble[3:2] is reserved.
   variable MODE_CODE
-  array set MODE_CODE {static 0 blink 1 pwm 2}
+  array set MODE_CODE {static 0 blink 1 pwm 2 breath 3}
   variable MODE_NAME
-  array set MODE_NAME {0 static 1 blink 2 pwm 3 reserved}
+  array set MODE_NAME {0 static 1 blink 2 pwm 3 breath}
 
   # <grp>_IRQ_EDGE: two bits per input, bit0 = rising, bit1 = falling
   variable EDGE_CODE

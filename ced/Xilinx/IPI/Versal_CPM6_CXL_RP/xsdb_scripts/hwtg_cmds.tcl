@@ -14,9 +14,11 @@
 # Selects the DPC (PMC Debug Packet Controller) xsdb target, printing which
 # target got assigned. Independent of design::connect -- it's purely a
 # board-specific target-selection step.
-proc hwtg::connect {} {
-  targets -set -filter {name =~ "*DPC*"}
-  puts "INFO: hwtg connected to target [design::current_target_desc]"
+proc hwtg::connect {args} {
+  chk::nargs hwtg::connect $args 0 1 "?target_index|name_pattern?"
+  lassign $args target
+  set how [design::select_target $target {*DPC*}]
+  puts "INFO: hwtg connected to target [design::current_target_desc] (selected by $how)"
 }
 
 #----------------------------------------------------------------------------
@@ -156,6 +158,17 @@ proc hwtg::commit_slices {cpi idx slices} {
   }
 }
 
+# Echo form of a command line: the addr= field is shown as hex (with 16-bit
+# group underscores, e.g. 0x800_0000_0000) however the caller wrote it, since
+# a decimal address is unreadable. Every other field is left exactly as given.
+# Display only -- the assembler always sees the caller's original line.
+proc hwtg::display_line {line} {
+  if {[regexp {\yaddr=(\S+)} $line -> val] && ![catch {parse_int $val} num]} {
+    regsub {\yaddr=\S+} $line "addr=[format_hex16 $num]" line
+  }
+  return $line
+}
+
 proc hwtg::load_at {args} {
   ::chk::nargs hwtg::load_at $args 3 3 {cpi idx "OPCODE key=val ..."}
   lassign $args cpi idx line
@@ -164,7 +177,7 @@ proc hwtg::load_at {args} {
   set slices [assemble_for hwtg::load_at $line]
   warn_addr_k_clamp $slices
   commit_slices $cpi $idx $slices
-  puts "INFO: datapath $cpi idx $idx <= $line"
+  puts "INFO: datapath $cpi idx $idx <= [display_line $line]"
   return $idx
 }
 

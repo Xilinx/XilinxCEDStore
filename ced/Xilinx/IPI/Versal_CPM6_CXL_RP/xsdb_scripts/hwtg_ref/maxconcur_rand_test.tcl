@@ -39,15 +39,25 @@ for {set cpi 0} {$cpi < [llength [design::get_cxl_indices]]} {incr cpi} {
 puts -nonewline "Launch the test now? (Y/N): "
 flush stdout
 set answer [string toupper [string trim [gets stdin]]]
+set any_errors 0
 if {$answer eq "Y"} {
   hwtg::ext_trigger_all
   foreach cpi [design::get_cxl_indices] { hwtg::wait_done $cpi }
   foreach cpi [design::get_cxl_indices] {
     if {[hwtg::has_errors $cpi]} {
+      set any_errors 1
       puts "FAIL: datapath $cpi reported errors"
       hwtg::parse_errors $cpi
     } else {
       puts "PASS: datapath $cpi reported no errors"
+    }
+  }
+  if {!$any_errors} {
+    puts -nonewline "Run perf::report now? (Y/N): "
+    flush stdout
+    set answer [string toupper [string trim [gets stdin]]]
+    if {$answer eq "Y"} {
+      perf::report
     }
   }
 } else {

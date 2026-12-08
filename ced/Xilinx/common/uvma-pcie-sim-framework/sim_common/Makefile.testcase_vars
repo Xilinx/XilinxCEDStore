@@ -17,8 +17,9 @@ DUT_COMPILE_SRC := $(if $(filter questa,$(SIM)),$(PROJ_SIM_DIR)/*_compile.do,$(P
 ifneq ($(wildcard $(PROJ_SIM_DIR)),)
  # Parse the Vivado-generated compile file to extract the Vivado RTL files for compilation
  DUT_SV   := $(shell egrep -o '^\".*\.(|s)v\"'   $(DUT_COMPILE_SRC) 2>/dev/null | tr -d '\\' | tr -d '"' | sed 's/$$origin_dir\///')
+ DUT_VHDL := $(shell egrep -o '^\".*\.vhd(l|)\"' $(DUT_COMPILE_SRC) 2>/dev/null | tr -d '\\' | tr -d '"' | sed 's/$$origin_dir\///')
+ # Parse the Vivado-generated compile file to extract the incdirs for compilation and dedupe
+ DUT_INCD := $(shell egrep -o '\+incdir\+[^ ]+' $(DUT_COMPILE_SRC) 2>/dev/null | sed 's/$$origin_dir\///g' | awk '!seen[$$0]++')
  # Pick up the locally generated glbl.v
  DUT_SV   += glbl.v
- DUT_VHDL := $(shell egrep -o '^\".*\.vhd(l|)\"' $(DUT_COMPILE_SRC) 2>/dev/null | tr -d '\\' | tr -d '"' | sed 's/$$origin_dir\///')
- DUT_INCD := $(shell egrep -o '\+incdir\+.* '    $(DUT_COMPILE_SRC) 2>/dev/null | sed 's/$$origin_dir\///g')
 endif

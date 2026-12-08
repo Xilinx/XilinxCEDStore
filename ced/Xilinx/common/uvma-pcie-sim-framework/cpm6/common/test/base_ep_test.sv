@@ -15,13 +15,14 @@ class base_ep_test extends test_enum;
   logic [1:0] dut_ctrlr_en;
 
   virtual function void end_of_elaboration_phase(uvm_phase phase);
+    int parg_en;
     super.end_of_elaboration_phase(phase);
     // Default each DUT controller to enabled, which affects CDO programming
     // Extended tests should set these members before this phase
-    if (!$value$plusargs("CTRLR0_EN=%b",dut_ctrlr_en[0]) && dut_ctrlr_en[0]===1'bx)
-      dut_ctrlr_en[0] = 1'b1;
-    if (!$value$plusargs("CTRLR1_EN=%b",dut_ctrlr_en[1]) && dut_ctrlr_en[1]===1'bx)
-      dut_ctrlr_en[1] = 1'b1;
+    if ($value$plusargs("CTRLR0_EN=%b", parg_en)) dut_ctrlr_en[0] = parg_en;
+    else if (dut_ctrlr_en[0]===1'bx)              dut_ctrlr_en[0] = 1'b1;
+    if ($value$plusargs("CTRLR1_EN=%b", parg_en)) dut_ctrlr_en[1] = parg_en;
+    else if (dut_ctrlr_en[1]===1'bx)              dut_ctrlr_en[1] = 1'b1;
     // Basic setup
     for (int ii=0; ii<2; ii++) begin
       // VIP as RP

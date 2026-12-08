@@ -30,6 +30,13 @@ class base_ced_test extends base_cxl_rp_test;
   pcie_device  rp_pdev;
   pcie_device  ep_pdev;
 
+  virtual function void end_of_elaboration_phase(uvm_phase phase);
+    /* Design specific settings */
+    bus_enum.ecam_base = 'h6_0000_0000; 
+    // -------------------------------------------------
+    super.end_of_elaboration_phase(phase);
+  endfunction
+
   // The interfaces are put in the config DB by an initial block at time 0,
   // which is not ordered against the function phases that also run at time
   // 0. Get them after enumeration (configure_phase), which consumes time. A

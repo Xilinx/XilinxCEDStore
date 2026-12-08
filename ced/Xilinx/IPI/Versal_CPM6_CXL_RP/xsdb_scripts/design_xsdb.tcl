@@ -1,8 +1,8 @@
 # design_xsdb.tcl
 #
 # The one JTAG target-connect command system-wide. Independent of
-# design::program's own target-selection mechanism (design::TARGET_INDEX /
-# `targets <index>`), which is used only for PDI programming. No
+# design::program's own target selection, which is used only for PDI
+# programming (same default and override rules). No
 # connected-state is tracked or checked anywhere -- control::rd32/wr32
 # issue mrd/mwr directly; an unselected/wrong target simply fails there.
 
@@ -27,26 +27,35 @@ proc design::current_target_desc {} {
   return "(unknown -- run 'targets' to check the current selection)"
 }
 
+# Shared target selection for every ::connect / design::program.
+# target is "" (use default_pattern), a plain integer (`targets -set
+# <index>`), or a `targets -set -filter` name-match pattern. Returns a short
+# description of how the target was chosen, for the caller's confirmation
+# print. On a JTAG chain with several devices a name pattern selects the
+# first match; pass an index (run `targets` to list them) to pick a specific
+# device.
+proc design::select_target {target default_pattern} {
+  if {$target ne "" && [string is integer -strict $target]} {
+    targets -set $target
+    return "index $target"
+  }
+  set pattern $target
+  if {$pattern eq ""} { set pattern $default_pattern }
+  targets -set -filter "name =~ \"$pattern\""
+  return "pattern '$pattern'"
+}
+
 # target is either a `targets -set -filter` name-match pattern (default
-# {*Versal*xc2vp*}) or a plain integer target index -- in which case this
-# does `targets -set <index>` directly, no filter. Both are BOARD/HW_SERVER-
-# SESSION SPECIFIC: run `targets` yourself first to see what your chain
-# actually enumerates and pass in whichever form matches it if the default
-# pattern doesn't.
+# design::TARGET_PATTERN, {*Versal*xc2vp*}) or a plain integer target index.
+# Both are BOARD/HW_SERVER-SESSION SPECIFIC: run `targets` yourself first to
+# see what your chain actually enumerates and pass in whichever form matches
+# it if the default pattern doesn't.
 proc design::connect {args} {
+  variable TARGET_PATTERN
   chk::nargs design::connect $args 0 1 "?target_index|name_pattern?"
   lassign $args target
 
-  if {$target ne "" && [string is integer -strict $target]} {
-    targets -set $target
-    puts "INFO: design connected to target [current_target_desc]"
-    puts "INFO: control::/hwtg::/perf::/ecam:: register accesses may now proceed."
-    return
-  }
-
-  set pattern $target
-  if {$pattern eq ""} { set pattern {*Versal*xc2vp*} }
-  targets -set -filter "name =~ \"$pattern\""
-  puts "INFO: design connected to target [current_target_desc] (matched pattern '$pattern')"
+  set how [select_target $target $TARGET_PATTERN]
+  puts "INFO: design connected to target [current_target_desc] (selected by $how)"
   puts "INFO: control::/hwtg::/perf::/ecam:: register accesses may now proceed."
 }
