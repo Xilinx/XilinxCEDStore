@@ -10,7 +10,7 @@
 | **Target Audience** | Verification/FPGA engineers validating the CPM6 QDMA IP core's multi-queue DMA datapath |
 | **Devices Supported** | Versal devices with CPM6 hard IP (`vsvc3340` package family) -- `xc2vp3602-vsvc3340-2MHP-e-S` |
 | **Tools Required** | Vivado 2026.2, VCS/Verdi X-2025.06-SP2 with UVM 1.1, Avery PLI/apci-xactor 2025.3_1, CPM6 Secure IP package |
-| **Simulators Validated** | VCS (waveform viewing via Verdi) |
+| **Simulators Validated** | VCS (waveform viewing via Verdi), Questa |
 | **Board Part** | None selected in the Vivado project -- the design targets the supported part directly. The CPM6 configuration is set up for the VPK360 board (`CPM6_BOARD=VPK360`), so GT lanes and PERST are allocated as per the VPK360 schematic -- see [Board Configuration](#board-configuration) |
 | **Key Features Shown** | Multi-queue H2C/C2H MM or stream DMA via `cpm6_qdma_v1_0`'s descriptor-ring engine, SR-IOV (8 VFs behind 1 PF), PCIe Gen6 X2 or X8 link, POLL mode |
 | **Not Intended For** | Production deployment, performance benchmarking |
