@@ -82,6 +82,11 @@ design is unchanged except that the three CPM6 IDE properties are 0.
 
 `fw/` is a placeholder for the SEC firmware; the CED flow does not build it or include it in the PDI.
 
+IDE is verified in simulation with `test_qdma_ide_basic`. On hardware an `IDE` design needs the SEC firmware, which is not
+provided with this CED: the design starts with configuration request retry (CRS) enabled and the firmware clears it, so
+without the firmware the host does not enumerate the endpoint. See
+[Running the IDE firmware](#running-the-ide-firmware-ide-option).
+
 
 The generated DUT top-level module is `ctrl1_qdma_ep` (Memory Mapped) or `ctrl1_qdma_st_ep` (Streaming).
 
@@ -368,6 +373,34 @@ https://xilinx.github.io/dma_ip_drivers/
 The programming model the driver implements is the same one this CED's UVM test exercises in simulation -- queue context setup, descriptor ring population, PIDX doorbell, then CIDX writeback or MSI-X for completion.
 
 For the Streaming design, C2H data comes from the C2H generator; see [Running the Streaming Design in Hardware](#running-the-streaming-design-in-hardware).
+
+#### Running the IDE firmware (IDE option)
+
+The SEC firmware runs on RPU core R5_0 from DDR (the `IDE` option adds the DDR). It is not provided with this CED.
+Placeholders in `<>` are yours to fill in; `<fw_elf>` is the firmware ELF (for example `fw/ide_fw.elf`).
+
+1. Generate the Memory_Mapped design with `IDE` selected and run the implementation through PDI generation. The
+   implementation run directory (`<project>.runs/impl_1`) contains `ctrl1_qdma_ep_boot.pdi` and `ctrl1_qdma_ep_pld.pdi`.
+2. Power-cycle the VPK360 and connect to it with `hw_server`.
+3. Program both PDIs and start the firmware on R5_0 with xsdb:
+   ```tcl
+   connect -url <hw_server_url>
+   targets -set -filter {name =~ "Versal*"}
+   rst -sys
+   after 2000
+   device program {<path>/ctrl1_qdma_ep_boot.pdi}
+   after 2000
+   device program {<path>/ctrl1_qdma_ep_pld.pdi}
+   after 2000
+   targets                                          ;# note the target id of "Cortex-R5 #0"
+   targets -set -filter {name =~ "Cortex-R5 #0"}    ;# or: targets <id>
+   rst -proc
+   dow {<fw_elf>}
+   con
+   ```
+4. Check that `targets` shows R5 #0 as Running. The firmware console is UART0 (PS_MIO_16:17).
+5. Reboot the host so that it enumerates the endpoint after the firmware is running, then check it with `lspci -d 10ee:`.
+6. Establish Link IDE from the host with your IDE host tooling.
 
 ## Streaming Design
 
