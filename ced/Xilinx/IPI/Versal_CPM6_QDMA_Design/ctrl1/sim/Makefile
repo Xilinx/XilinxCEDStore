@@ -275,7 +275,7 @@ h help:
 	@echo "   SIM=<vcs|questa>  Simulator (default: $(SIM))"
 	@echo "   TEST=<name>  Test name (default: $(TEST))"
 	@echo "   DUMP=<0|1>   Waveform dump: 0=off, 1=on (default: $(DUMP))"
-	@echo "   VERDI=<0|1>  Simulator: 0=batch VCS, 1=interactive Verdi GUI (default: $(VERDI))"
+	@echo "   VERDI=<0|1>  Waveform format with DUMP=1: 1=FSDB for Verdi, 0=VPD (default: $(VERDI))"
 	@echo "                (DUMP=1 VERDI=1 -> FSDB dump to waves.fsdb (requires DEBUG=1),"
 	@echo "                 DUMP=1 VERDI=0 -> VPD dump to inter.vpd)"
 	@echo "   DEBUG=<0|1>  -kdb / -debug_access+all: 0=off (faster), 1=on (default: $(DEBUG))"

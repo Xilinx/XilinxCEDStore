@@ -82,9 +82,8 @@ package cpm6_qdma_params_pkg;
   bit  [63:0] H2C_DSC_ADDR       = H2C_DAT_SRC_ADDR + H2C_DAT_SIZE + 64'h1000;  //H2C descriptor rings
   bit  [63:0] C2H_DSC_ADDR       = H2C_DSC_ADDR + HOST_DSC_MEM_SIZE; //C2H descriptor rings
   bit  [31:0] DSC_MEM_SIZE       = 32'h100000; //DSC BRAM is 1M size  
-  // C2H reads from PL1 BRAM (independent of H2C which uses PL0 BRAM).
-  // PL1 BRAM is pre-loaded with the H2C data pattern before C2H PIDX is issued,
-  // eliminating the ordering dependency between H2C and C2H in DIRECTION=BOTH.
+  // C2H reads from PL1 BRAM. With DIRECTION=BOTH the test starts C2H only after
+  // every H2C queue has completed.
   bit  [63:0] C2H_DAT_SRC_ADDR0  = H2C_DAT_DST_ADDR1;  // PL1 BRAM
   bit  [63:0] C2H_DAT_SRC_ADDR1  = H2C_DAT_DST_ADDR1;  // PL1 BRAM
   bit  [63:0] C2H_DAT_SRC_ADDR2  = H2C_DAT_DST_ADDR1;  // PL1 BRAM

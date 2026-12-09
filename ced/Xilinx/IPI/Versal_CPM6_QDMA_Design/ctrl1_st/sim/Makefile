@@ -53,13 +53,12 @@ SEED_ARG := $(if $(SEED),+ntb_random_seed=$(SEED),+ntb_random_seed_automatic)
 ## test_qdma_h2c_c2h_st_Mfnc_MQ.sv for the full plusarg list).
 ## DRV_CHK_WARN -- driver-sequence checks reported as UVM_WARNING instead of
 ## UVM_ERROR. DRV_STEP_TIMEOUT bounds each request/completion to 200 us
-## (+DRV_STEP_NS), still a much tighter window than the Linux driver uses.
-## With several queues moving data in both directions at once, completion
-## status writes are serialized inside the IP; with st_pfch_both_pidx7 at
-## 16 GT/s the slowest step takes about 98 us. A larger configuration can
-## still exceed the bound while every transfer completes with correct data, so
-## the check stays demoted: its failures are counted in the DRV_CHK SUMMARY
-## (marked DEMOTED). Set DRV_CHK_WARN= to report them as errors.
+## (+DRV_STEP_NS), a much tighter window than the Linux driver uses. With
+## several queues moving data in both directions at once, completion status
+## writes are serialized inside the IP, so a step can exceed the bound while
+## every transfer completes with correct data. By default DRV_STEP_TIMEOUT is
+## therefore reported as a warning and counted in the DRV_CHK SUMMARY (marked
+## DEMOTED). Set DRV_CHK_WARN= to report it as an error.
 CONFIG       ?= st_pfch_both_pidx7
 DRV_CHK_WARN ?= DRV_STEP_TIMEOUT
 CFG_COMMON := +NUM_Q_TEST=1 +PKT_COUNT=7 +PIDX=7 +DIRECTION=BOTH +IRQ_EN=0 \
@@ -296,7 +295,7 @@ h help:
 	@echo "   TEST=<name>  Test name (default: $(TEST))"
 	@echo "   CONFIG=<preset>  st_pfch_both_pidx7 or st_pfch_both_8k_1q (default: $(CONFIG))"
 	@echo "   DUMP=<0|1>   Waveform dump: 0=off, 1=on (default: $(DUMP))"
-	@echo "   VERDI=<0|1>  Simulator: 0=batch VCS, 1=interactive Verdi GUI (default: $(VERDI))"
+	@echo "   VERDI=<0|1>  Waveform format with DUMP=1: 1=FSDB for Verdi, 0=VPD (default: $(VERDI))"
 	@echo "                (DUMP=1 VERDI=1 -> FSDB dump to waves.fsdb (requires DEBUG=1),"
 	@echo "                 DUMP=1 VERDI=0 -> VPD dump to inter.vpd; VERDI/DUMP dump path is"
 	@echo "                 VCS-only -- SIM=questa always runs batch, no dump)"

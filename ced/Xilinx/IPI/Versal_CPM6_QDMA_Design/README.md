@@ -275,6 +275,11 @@ The QDMA core's `dsc_ram_base_addr` (`0x201_0000_0000`) must match this aperture
      tcsh: setenv AVERY_PCIE <path to avery apci xactor install>
      bash: export AVERY_PCIE=<path to avery apci xactor install>
      ```
+   - `AVERY_SIM` -- Avery simulation sources (`avery_sim-<ver>`, from the same bundle)
+     ```
+     tcsh: setenv AVERY_SIM <path to avery sim install>
+     bash: export AVERY_SIM=<path to avery sim install>
+     ```
    - `CPM6_SECUREIP` -- directory where the CPM6 Secure IP package was extracted
      ```
      tcsh: setenv CPM6_SECUREIP <path to extracted cpm6 secureip>
@@ -290,6 +295,7 @@ The QDMA core's `dsc_ram_base_addr` (`0x201_0000_0000`) must match this aperture
    echo $VCS_HOME       # should show Y-2026.03-SP1 path
    echo $AVERY_PLI      # should show avery_pli-2025.3_1 path
    echo $AVERY_PCIE     # should show apcievip-2025.3_1 path
+   echo $AVERY_SIM      # should show avery_sim-2025.3_1 path
    echo $CPM6_SECUREIP  # should show your extracted path
    echo $VIVADO_CLIBS   # should show your compiled simlib path
    ```

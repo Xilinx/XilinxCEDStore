@@ -40,7 +40,7 @@ class pswizard_txn extends uvm_sequence_item;
     PSW_RESET,     // rst_n de-assertion
     // cpm_axi_pl0/1/3 events (for cross-correlation with PSW_DMA_IRQ in
     // the same log stream — observation only, no checks on these ports;
-    // no PL2 (does not exist on this BD);
+    // PL2 not monitored;
     // PL3 gated behind `ENABLE_PL3_BIND)
     PSW_PL_AW,
     PSW_PL_W,

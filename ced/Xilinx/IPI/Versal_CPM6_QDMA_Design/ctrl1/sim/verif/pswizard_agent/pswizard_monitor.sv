@@ -332,8 +332,7 @@ class pswizard_monitor extends uvm_monitor;
       txn.addr = {13'h0, awaddr}; txn.id = {6'h0, awid};
       txn.len = awlen; txn.size = awsize; txn.burst = awburst;
       txn.bytes = (longint'(awlen) + 1) << awsize;
-      // PL0 carries H2C traffic, PL1 carries C2H. PL3 is gated behind
-      // ENABLE_PL3_BIND; this BD has no PL3.
+      // PL3 is sampled only when ENABLE_PL3_BIND is defined.
       // Same decode_noc_channel() formula reused, assuming PL0/1/3 addresses
       // are in the same host-facing space as NOC0.
       txn.chan = decode_noc_channel(txn.addr);

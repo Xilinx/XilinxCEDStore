@@ -30,7 +30,7 @@
 //   cpm_axi_scoreboard.sv    — 4-port aggregator; writes CSV/JSON reports
 //
 // Environment:
-//   cpm_axi_pl_env.sv        — 3-port env for PL0/PL1/PL3 (PL2 absent)
+//   cpm_axi_pl_env.sv        — 3-port env for PL0/PL1/PL3 (PL2 not monitored)
 
 `ifndef CPM_AXI_ENV_PKG_SV
 `define CPM_AXI_ENV_PKG_SV

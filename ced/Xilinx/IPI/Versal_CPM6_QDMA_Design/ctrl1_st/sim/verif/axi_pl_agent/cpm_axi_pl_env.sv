@@ -17,8 +17,8 @@
 
 // cpm_axi_pl_env.sv — 3-port AXI-PL UVM environment
 //
-// CPM6 exposes three cpm_axi_pl ports:  PL0, PL1, PL3  (PL2 is absent).
-// This env manages exactly the three ports present in the design:
+// This env monitors three of the cpm_axi_pl ports, PL0, PL1 and PL3
+// (PL2 is not monitored):
 //
 //   perf_mon[0]  →  cpm_axi_pl0   config_db key "vif_axi_pl0"  PORT_ID=0
 //   perf_mon[1]  →  cpm_axi_pl1   config_db key "vif_axi_pl1"  PORT_ID=1
@@ -26,8 +26,8 @@
 //
 // The cpm_axi_scoreboard has analysis imports port0_imp..port3_imp; we connect
 // perf_mon[0]→port0_imp, perf_mon[1]→port1_imp, perf_mon[2]→port3_imp.
-// port2_imp receives no transactions (PL2 does not exist) — the scoreboard
-// will report 0 bandwidth for port 2, which is accurate.
+// port2_imp receives no transactions (PL2 is not monitored), so the scoreboard
+// reports 0 bandwidth for port 2.
 //
 // Report artifacts written by cpm_axi_scoreboard at report_phase:
 //   reports/summary.txt
@@ -129,8 +129,8 @@ class cpm_axi_pl_env extends uvm_env;
     super.connect_phase(phase);
     // Connect to the matching imp port on the 4-port scoreboard.
     // Each connect is guarded — perf_mon[i] is null when its vif wasn't bound
-    // (see build_phase). port2_imp is intentionally always unconnected
-    // (PL2 doesn't exist in CPM6).
+    // (see build_phase). port2_imp is always unconnected (PL2 is not
+    // monitored).
     if (perf_mon[0] != null) perf_mon[0].metrics_ap.connect(scb.port0_imp);  // PL0
     if (perf_mon[1] != null) perf_mon[1].metrics_ap.connect(scb.port1_imp);  // PL1
     if (perf_mon[2] != null) perf_mon[2].metrics_ap.connect(scb.port3_imp);  // PL3 → port3_imp

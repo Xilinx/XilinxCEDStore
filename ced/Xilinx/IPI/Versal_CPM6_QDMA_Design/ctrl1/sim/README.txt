@@ -84,12 +84,10 @@ Steps to run CPM6 QDMA (CTRL1) simulation
                          package (verif/test/test_qdma_h2c_c2h_mm_Mfnc_MQ.sv)
 
     The remaining file lists and libraries the build consumes -- the Avery VIP
-    list, the Secure IP list, the uvma_agents list, and the C shared libraries
-    -- live in the Vivado-generated simulation directory
-    (<project_name>.sim/sim_1/behav/vcs/ and its parent), not here. The
-    Makefile changes into that directory before referencing them, so no action
-    is needed; they are listed here only so the paths are not searched for
-    under sim/.
+    list (avery_vcs.f, avery_questa.f), the Secure IP list (cpm6_sip.f), the
+    uvma_agents list (uvma_agents.f), and the C shared libraries (lib/) -- are
+    copied into this directory with the rest of sim/ when the project is
+    generated, and the Makefile references them from here.
 
 5.  Run simulation:
 
