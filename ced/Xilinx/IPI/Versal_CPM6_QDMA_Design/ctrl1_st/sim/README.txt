@@ -18,6 +18,7 @@ Steps to run CPM6 QDMA (CTRL1) streaming simulation
     c. UVM Library       - 1.1
     d. Avery PLI         - 2025.3_1, from the version-matched bundle (see step 3a)
     e. Avery apci-xactor - 2025.3_1
+    f. Avery sim         - 2025.3_1
 
 2.  Download and unzip the CPM6 Secure IP package (provided separately) from
     https://account.amd.com/en/member/cpm6-simulation.html
@@ -47,12 +48,17 @@ Steps to run CPM6 QDMA (CTRL1) streaming simulation
          tcsh: setenv AVERY_PCIE <path to avery apci xactor install>
          bash: export AVERY_PCIE=<path to avery apci xactor install>
 
-    c. Set "CPM6_SECUREIP" to the directory where the CPM6 Secure IP
+    c. Set "AVERY_SIM" to the Avery simulation sources (avery_sim-<ver>, from
+       the same bundle), e.g.
+         tcsh: setenv AVERY_SIM <path to avery sim install>
+         bash: export AVERY_SIM=<path to avery sim install>
+
+    d. Set "CPM6_SECUREIP" to the directory where the CPM6 Secure IP
        package was extracted, e.g.
          tcsh: setenv CPM6_SECUREIP <path to extracted cpm6 secureip>
          bash: export CPM6_SECUREIP=<path to extracted cpm6 secureip>
 
-    d. Set "VIVADO_CLIBS" to the directory containing your precompiled VCS
+    e. Set "VIVADO_CLIBS" to the directory containing your precompiled VCS
        simulation libraries for the selected Vivado/VCS version, e.g.
          tcsh: setenv VIVADO_CLIBS <path to compiled simlibs>
          bash: export VIVADO_CLIBS=<path to compiled simlibs>
@@ -64,6 +70,7 @@ Steps to run CPM6 QDMA (CTRL1) streaming simulation
          echo $VCS_HOME       # should show Y-2026.03-SP1 path
          echo $AVERY_PLI      # must be the bundle-matched install (see NOTE above)
          echo $AVERY_PCIE     # should show apcievip-2025.3_1 path
+         echo $AVERY_SIM      # should show avery_sim-2025.3_1 path
          echo $CPM6_SECUREIP  # should show your extracted path
          echo $VIVADO_CLIBS   # should show your compiled simlib path
 
@@ -96,8 +103,15 @@ Steps to run CPM6 QDMA (CTRL1) streaming simulation
                                         preset (CONFIG=st_pfch_both_pidx7)
          make cos CONFIG=st_pfch_both_8k_1q
                                      -- same, with the 8 KB single-queue preset
-         make s PARG_EXTRA="+PIDX=53 +PKT_COUNT=53"
-                                     -- re-simulate with extra plusargs, no rebuild
+         make s PARG_EXTRA="<plusargs>"
+                                     -- re-simulate with extra plusargs, no rebuild.
+                                        The test uses the first occurrence of each
+                                        plusarg, and PARG_EXTRA comes after the
+                                        fixed plusargs and the preset, so it can
+                                        only add plusargs those do not set (for
+                                        example +DRV_STEP_NS=400000). To change a
+                                        preset value such as +PIDX or +NUM_Q_TEST,
+                                        edit CFG_COMMON / CFG_PARG in the Makefile.
          make s SEED=<n>             -- reproduce an exact prior run bit-for-bit
                                         (the seed used is printed in vcs.sim.log)
          make smoke                  -- re-simulate the default test and preset

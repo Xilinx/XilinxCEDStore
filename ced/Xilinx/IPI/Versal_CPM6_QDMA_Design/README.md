@@ -39,7 +39,7 @@ By working through this example design, you will learn how to:
 ## Features
 
 - CPM6 hard IP, Controller 1, configured as a **DMA Bridge** endpoint (`CPM6_CTRL1_MODE=DMA_BRIDGE`, `CPM6_CTRL1_PROTOCOL=PCIE_6_1`) -- the QDMA-specific behavior (rings, contexts) is NOT a CPM6 hard-IP mode; it comes entirely from the `cpm6_qdma_v1_0` PL IP core layered on top (see [Design Architecture](#design-architecture)).
-- SR-IOV: 1 PF, 8 VFs, `VFG0_FIRST_VF_OFFSET=4`.
+- SR-IOV: 1 PF, 8 VFs, `VFG0_FIRST_VF_OFFSET=1` (VF0 is PCIe function 1).
 - Board-aware CPM6 configuration: `CPM6_BOARD=VPK360`, so lane and PERST allocation follow the VPK360 schematic -- see [Board Configuration](#board-configuration).
 - 3 DMA apertures (2 real BRAM-backed PL ports + 1 NoC-routed descriptor (DSC) memory access path) -- see [DMA Subsystem](#dma-subsystem).
 - MSI-X: 8 vectors/function, table/PBA offsets `0x14000`/`0x15000`.
@@ -73,7 +73,8 @@ These are the only options presented at generation time; everything else in the 
 ### IDE and DDR
 
 `IDE` enables the CPM6 IDE capability and the Link and Selective IDE streams on Controller 1 (`CPM6_CTRL1_IDE_CAP_EN`,
-`CPM6_CTRL1_LINK_IDE_STREAM_EN`, `CPM6_CTRL1_SELECTIVE_IDE_STREAM_EN`; all 0 when `IDE` is off) and turns `DDR_EN` on.
+`CPM6_CTRL1_LINK_IDE_STREAM_EN`, `CPM6_CTRL1_SELECTIVE_IDE_STREAM_EN`; all 0 in a Memory_Mapped design without `IDE`) and
+turns `DDR_EN` on.
 The IDE firmware (SEC firmware) on RPU R5_0 programs the IDE keys and reaches DDR through the NoC at 0x0.
 
 `DDR_EN` adds an LPDDR5 memory controller to the design's NoC, the LPDDR5 / `sys_clk0` ports and the DDR constraints
@@ -82,9 +83,9 @@ design is unchanged except that the three CPM6 IDE properties are 0.
 
 `fw/` is a placeholder for the IDE firmware; the CED flow does not build it or include it in the PDI.
 
-IDE is verified in simulation with `test_qdma_ide_basic`. On hardware an `IDE` design needs the IDE firmware, which is not
-provided with this CED: the design starts with configuration request retry (CRS) enabled and the firmware clears it, so
-without the firmware the host does not enumerate the endpoint. See
+IDE is verified in simulation with `test_qdma_ide_basic`. On hardware an `IDE` design needs the IDE firmware, which will be
+provided at a later date. The design starts with configuration request retry (CRS) enabled
+and the firmware clears it, so without the firmware the host does not enumerate the endpoint. See
 [Running the IDE firmware](#running-the-ide-firmware-ide-option).
 
 
@@ -171,7 +172,7 @@ CED ships the DMA test `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv`, the IDE test `test_qdm
 | `cpm6_qdma_0` | CPM6 QDMA (`cpm6_qdma_v1_0`) | The QDMA engine itself -- queue contexts, descriptor fetch, writeback, MSI-X generation. |
 | `ps_wizard_0` | Processing System Wizard (CIPS) | Hosts the CPM6 hard-IP configuration (`CPM6_CONFIG`) for Controller 1 (PCIe Gen6 DMA-Bridge endpoint) plus PMC/PS configuration. |
 | `axi_noc2_0` | AXI NoC | Routes `DMA_APERTURE2` (`PCIE_AXI_NOC0` destination) -- descriptor (DSC) memory access, not a BRAM data path. `PSW_NOC_*` monitor traffic on this path is descriptor traffic, not H2C/C2H data movement. |
-| `smartconnect_0` | SmartConnect | AXI interconnect feeding the NoC-routed aperture path. |
+| `smartconnect_0` | SmartConnect | Connects `CPM_AXI_PL3` (host register access through MMIO aperture 0) to the QDMA register interface `S_AXI_REG`. |
 | `axi_bram_ctrl_0` / `_1` | AXI BRAM Controller (v4.1) | Single-port AXI-to-BRAM bridge behind `CPM_AXI_PL0`/`PL1` respectively -- the two real DMA data-path apertures. |
 | `axi_bram_ctrl_0_bram` / `_1_bram` | Embedded Memory Generator | Backing block-RAM storage for each `axi_bram_ctrl` instance. |
 | `proc_sys_reset_0` | Processor System Reset | Synchronizes PS/PL resets. |
@@ -190,7 +191,7 @@ Each aperture is an independent address window routed to a PL-AXI or NoC destina
 |---|---|---|---|
 | 0 | `0x0000_0000_0000_0000` | `0x0000_0000_0000_FFFF` | `CPM_AXI_PL0` (implicit default) -> `axi_bram_ctrl_0` |
 | 1 | `0x0000_0000_0000_0000` | `0x0000_0000_0000_FFFF` | `CPM_AXI_PL1` -> `axi_bram_ctrl_1` |
-| 2 | `0x0000_0201_0000_0000` | `0x0000_0201_003F_FFFF` | `PCIE_AXI_NOC0` -> `axi_noc2_0`/`smartconnect_0` (descriptor (DSC) memory access, not a BRAM data path) |
+| 2 | `0x0000_0201_0000_0000` | `0x0000_0201_003F_FFFF` | `PCIE_AXI_NOC0` -> `axi_noc2_0` -> `cpm6_qdma_0/S_AXI_MEM` (descriptor (DSC) memory access, not a BRAM data path) |
 
 Both PL0 and PL1 apertures are based at `0x0`, 64 KB window each (matches the testbench's `PL_BRAM_APERTURE_SIZE=65536`). **Both apertures share the identical `0x0-0xFFFF` address range** -- the disambiguator between PL0 vs PL1 is a separate address bit convention, not the aperture range itself.
 
@@ -234,7 +235,7 @@ Completion is reported through two independent mechanisms, selectable per test r
 flowchart TB
     A0["Aperture 0 (BaseAddr 0x0)<br/>CPM_AXI_PL0"] --> B0[axi_bram_ctrl_0 / _0_bram]
     A1["Aperture 1 (BaseAddr 0x0)<br/>CPM_AXI_PL1"] --> B1[axi_bram_ctrl_1 / _1_bram]
-    A2["Aperture 2 (BaseAddr 0x0201_0000_0000)<br/>PCIE_AXI_NOC0"] --> N1[axi_noc2_0 / smartconnect_0] --> DSC["Descriptor (DSC) memory access -- not a BRAM data path"]
+    A2["Aperture 2 (BaseAddr 0x0201_0000_0000)<br/>PCIE_AXI_NOC0"] --> N1[axi_noc2_0] --> DSC["Descriptor (DSC) memory access -- not a BRAM data path"]
 ```
 
 ### PL-AXI Local Memory (H2C/C2H data path)
@@ -243,7 +244,7 @@ Two `axi_bram_ctrl` (v4.1, single-port) + embedded-memory-generator pairs back `
 
 ### NoC-Routed Descriptor Memory Access
 
-Aperture 2 (`PCIE_AXI_NOC0` destination) routes through `axi_noc2_0`/`smartconnect_0` to descriptor (DSC) memory access, not a 3rd BRAM data port.
+Aperture 2 (`PCIE_AXI_NOC0` destination) routes through `axi_noc2_0` to the QDMA `S_AXI_MEM` port for descriptor (DSC) memory access, not a 3rd BRAM data port.
 
 The QDMA core's `dsc_ram_base_addr` (`0x201_0000_0000`) must match this aperture's `BaseAddr`. Vivado's Address Editor assigns it for the `CPM_PCIE_AXI_NOC0` -> descriptor-memory path rather than it being set independently, so changing one without the other breaks descriptor fetch.
 
@@ -319,7 +320,9 @@ The Vivado project is created, and `<project_name>/sim/` contains the `Makefile`
 1. `cd <project_name>/sim`
 2. `make cos` -- compile + optimize + simulate
 3. `make cos DUMP=1 DEBUG=1 VERDI=1` -- same, with FSDB waveform dump (the dump start is delayed past CDO load; see `DUMP_START_TIME`, default `362us`)
-4. `make s PARG_EXTRA="+NUM_Q_TEST=2 +DIRECTION=BOTH"` -- re-simulate with different plusargs, no rebuild. Plusargs **must** be passed inside `PARG_EXTRA="..."`; a bare `+ARG=VAL` on the `make` command line is silently dropped and the run falls back to the Makefile defaults.
+4. `make s PARG_EXTRA="<plusargs>"` -- re-simulate with different plusargs, no rebuild. Plusargs **must** be passed inside `PARG_EXTRA="..."`; a bare `+ARG=VAL` on the `make` command line is silently dropped and the run falls back to the Makefile defaults. How `PARG_EXTRA` combines with the defaults depends on the DMA mode:
+   - **Memory_Mapped:** `PARG_EXTRA` replaces the default test plusargs (`+NUM_PF_TEST=1 +NUM_VF_TEST=8 +NUM_Q_TEST=1 +PIDX=7 +DMA_BYTE_CNT=512 +DIRECTION=BOTH`), so pass the complete set. An omitted `+NUM_VF_TEST` runs no VFs, and an omitted `+NUM_PF_TEST`, `+NUM_Q_TEST`, `+PIDX` or `+DMA_BYTE_CNT` is randomized. For example, the default configuration in interrupt mode: `make s PARG_EXTRA="+NUM_PF_TEST=1 +NUM_VF_TEST=8 +NUM_Q_TEST=1 +PIDX=7 +DMA_BYTE_CNT=512 +DIRECTION=BOTH +IRQ_EN=1"`.
+   - **Streaming:** `PARG_EXTRA` comes after the fixed plusargs and the `CONFIG` preset, and the test uses the first occurrence of each plusarg, so it can only add plusargs those do not set (for example `+DRV_STEP_NS=400000`). To change a preset value such as `+PIDX` or `+NUM_Q_TEST`, edit `CFG_COMMON` / `CFG_PARG` in `sim/Makefile`.
 5. `make s SEED=<n>` -- reproduce an exact prior run bit-for-bit (the seed used is printed in `vcs.sim.log`)
 6. `make distclean` -- wipe all compiled libraries and start fresh
 7. `make h` -- show all Makefile options
@@ -351,8 +354,8 @@ if omitted).
    ```
 3. `cd <project_name>/sim`
 4. `make cos SIM=questa` -- compile + optimize + simulate
-5. `make s SIM=questa PARG_EXTRA="+NUM_Q_TEST=2 +DIRECTION=BOTH"` -- re-simulate with different
-   plusargs, no rebuild (same `PARG_EXTRA="..."` rule as the VCS path)
+5. `make s SIM=questa PARG_EXTRA="<plusargs>"` -- re-simulate with different
+   plusargs, no rebuild (same `PARG_EXTRA` rules as the VCS path)
 6. `make distclean SIM=questa` -- wipe all compiled libraries and start fresh
 7. `make h SIM=questa` -- show all Makefile options with Questa-specific defaults
 
@@ -382,8 +385,10 @@ For the Streaming design, C2H data comes from the C2H generator; see [Running th
 
 #### Running the IDE firmware (IDE option)
 
-The IDE firmware runs on RPU core R5_0 from DDR (the `IDE` option adds the DDR). It is not provided with this CED.
-Placeholders in `<>` are yours to fill in; `<fw_elf>` is the firmware ELF (for example `fw/ide_fw.elf`).
+The IDE firmware runs on RPU core R5_0 from DDR (the `IDE` option adds the DDR). The IDE firmware and the host
+software that sets up Link IDE will be provided at a later date; the steps below apply once you have both.
+Placeholders in `<>` are yours to fill in; `<fw_elf>` is the path to your firmware ELF (the `fw/` directory contains
+only a README).
 
 1. Generate the Memory_Mapped design with `IDE` selected and run the implementation through PDI generation. The
    implementation run directory (`<project>.runs/impl_1`) contains `ctrl1_qdma_ep_boot.pdi` and `ctrl1_qdma_ep_pld.pdi`.
@@ -406,7 +411,7 @@ Placeholders in `<>` are yours to fill in; `<fw_elf>` is the firmware ELF (for e
    ```
 4. Check that `targets` shows R5 #0 as Running. The firmware console is UART0 (PS_MIO_16:17).
 5. Reboot the host so that it enumerates the endpoint after the firmware is running, then check it with `lspci -d 10ee:`.
-6. Establish Link IDE from the host with your IDE host tooling.
+6. Establish Link IDE from the host with your host IDE software.
 
 ## Streaming Design
 

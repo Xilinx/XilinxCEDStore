@@ -49,8 +49,12 @@ SEED_ARG := $(if $(SEED),+ntb_random_seed=$(SEED),+ntb_random_seed_automatic)
 ##                       per direction per queue
 ##   st_pfch_both_8k_1q  1 PF queue, 7 x 8 KB per direction (each 8 KB H2C
 ##                       request is split into two 4 KB descriptors)
-## PARG_EXTRA -- additional plusargs appended after the preset (see
-## test_qdma_h2c_c2h_st_Mfnc_MQ.sv for the full plusarg list).
+## PARG_EXTRA -- additional plusargs, placed after the fixed plusargs (PARG)
+## and the preset (CFG_PARG) on the simv command line (see
+## test_qdma_h2c_c2h_st_Mfnc_MQ.sv for the full plusarg list). The test uses
+## the first occurrence of each plusarg, so PARG_EXTRA can only add plusargs
+## that PARG and CFG_PARG do not already set. To change a preset value such
+## as +PIDX or +NUM_Q_TEST, edit CFG_COMMON / CFG_PARG below.
 ## DRV_CHK_WARN -- driver-sequence checks reported as UVM_WARNING instead of
 ## UVM_ERROR. DRV_STEP_TIMEOUT bounds each request/completion to 200 us
 ## (+DRV_STEP_NS), a much tighter window than the Linux driver uses. With
@@ -301,8 +305,9 @@ h help:
 	@echo "                 VCS-only -- SIM=questa always runs batch, no dump)"
 	@echo "   DEBUG=<0|1>  -kdb / -debug_access+all: 0=off (faster), 1=on (default: $(DEBUG))"
 	@echo "   SEED=<N>     Reproduce an exact prior run's seed (default: $(SEED); empty = automatic)"
-	@echo "   PARG_EXTRA=<plusargs>  Additional plusargs appended after the fixed PARG list"
-	@echo "                (e.g. \"+PIDX=53 +PKT_COUNT=53\")"
+	@echo "   PARG_EXTRA=<plusargs>  Plusargs added after the fixed list and the preset."
+	@echo "                Only plusargs not already set there take effect"
+	@echo "                (e.g. \"+DRV_STEP_NS=400000\"); see README.txt step 5"
 	@echo "   DUMP_START_TIME=<time>  Delay FSDB dump start past CDO load (default: $(DUMP_START_TIME))"
 	@echo ""
 	@echo " Auto-detected:"
