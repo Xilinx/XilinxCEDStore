@@ -510,9 +510,9 @@ class qdma_base_test extends base_ep_test;
   /************************************************************
   Task : TSK_INIT_QDMA_MM_DATA_C2H
   Description : Stage the C2H descriptor ring (dsc_base), zero the expected
-                host landing zone (C2H_DAT_DST_ADDR), and pre-load the PL1
-                BRAM staging address with the 0xA5^offset pattern the C2H
-                engine will read and forward to the host.
+                host landing zone (C2H_DAT_DST_ADDR), and fill the testbench
+                reference copy (pl1_bram) with a 0xA5^offset pattern.
+                pl1_bram is not loaded into the design's PL1 BRAM.
   *************************************************************/
   task TSK_INIT_QDMA_MM_DATA_C2H (input bit [7:0] fnc, input bit [10:0] qid, input bit [63:0] dsc_base);
     integer k;
@@ -520,7 +520,7 @@ class qdma_base_test extends base_ep_test;
     bit [63:0] C2H_DAT_SRC_ADDR;
     int        port_sel;
 
-    // C2H always reads from PL1 BRAM (independent of H2C, which uses PL0).
+    // C2H always reads from PL1 BRAM.
     port_sel = 1;
     C2H_DAT_SRC_ADDR = C2H_DAT_SRC_ADDR1 + 64'(get_dma_slot(qid, DMA_BYTE_CNT)) * DMA_BYTE_CNT;
 
@@ -576,9 +576,9 @@ class qdma_base_test extends base_ep_test;
       #(Tcq);
     end
 
-    // Zero the expected host landing zone; pre-load the PL1 BRAM staging
-    // content (pl1_bram, NOT host_mem -- see its declaration) with the
-    // 0xA5^offset pattern the scoreboard expects.
+    // Zero the expected host landing zone; fill the testbench reference copy
+    // (pl1_bram, NOT host_mem -- see its declaration) with the 0xA5^offset
+    // pattern.
     for (k = 0; k < DMA_BYTE_CNT; k = k + 1) begin
       #(Tcq) host_mem[C2H_DAT_DST_ADDR + k]                                          = 8'h00;
       #(Tcq) pl1_bram[int'(64'(get_dma_slot(qid, DMA_BYTE_CNT))*DMA_BYTE_CNT + k)]    = 8'hA5 ^ k[7:0];

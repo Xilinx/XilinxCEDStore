@@ -547,9 +547,9 @@ class qdma_periph_monitor extends uvm_monitor;
       end
 
       // ---- Grant and error in the same cycle ----------------------------
-      // CPM6 answers a request from a function whose msix_enable=0 by asserting
-      // BOTH. Grant is prioritised ahead of error in the interrupt handshake, so
-      // the interrupt is scored as delivered although no MSI-X write was emitted.
+      // A request answered with msix_grant and msix_error together sends no
+      // MSI-X message (for example when MSI-X is not enabled for the requesting
+      // function).
       if (vif.msix_grant && vif.msix_error &&
           !(msix_grant_prev && msix_error_prev)) begin
          cnt_msix_grant_err_coincident++;
@@ -563,7 +563,7 @@ class qdma_periph_monitor extends uvm_monitor;
          $fflush(log_fd);
          if (cfg.checks_enable) begin
             `uvm_error("qdma_periph_monitor", $sformatf(
-               "MSIX_GRANT_ERROR_COINCIDENT  signal=msix_grant&msix_error  %s  verdict=INTERRUPT_SCORED_DELIVERED_BUT_ERRORED  note=grant is prioritised ahead of error in the interrupt handshake",
+               "MSIX_GRANT_ERROR_COINCIDENT  signal=msix_grant&msix_error  %s  note=no MSI-X message was sent for this request",
                msix_pend_str()))
             check_err_count++;
          end
@@ -705,7 +705,7 @@ class qdma_periph_monitor extends uvm_monitor;
             cnt_msix_grant_err_coincident);
          if (cnt_msix_grant_err_coincident > 0)
             $fdisplay(log_fd,
-               "  msix      : %0d request(s) answered with grant AND error together -- scored as delivered though no MSI-X write was emitted",
+               "  msix      : %0d request(s) answered with grant AND error together -- no MSI-X message was sent for them",
                cnt_msix_grant_err_coincident);
          $fdisplay(log_fd, "  Checks    : %0d violation(s) detected", check_err_count);
          $fdisplay(log_fd, "%s", {80{"-"}});

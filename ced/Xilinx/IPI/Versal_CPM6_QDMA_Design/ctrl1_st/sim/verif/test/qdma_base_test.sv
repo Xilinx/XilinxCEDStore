@@ -139,10 +139,8 @@ class qdma_base_test #(
   // qid -> actual descriptor size in bytes for that queue's ring (32 for MM,
   // 16 for ST). Set by whichever TSK_INIT_QDMA_{MM,ST}_DATA_{H2C,C2H} task
   // programs the queue; read by dma_req_processor to compute the writeback
-  // status slot address, which sits at the END of the ring's fixed
-  // RING_SIZE*QDMA_DSC_SZ byte window -- a position that depends on the
-  // actual per-descriptor size, not on QDMA_DSC_SZ (32) alone: the last slot
-  // is (window_size - actual_dsc_sz), not (ring_entries-1)*QDMA_DSC_SZ.
+  // status slot address, the last entry of the ring in units of the queue's
+  // own descriptor size: dsc_base + (ring_entries-1)*actual_dsc_sz.
   int h2c_qid_dsc_sz[int];
   int c2h_qid_dsc_sz[int];
   // Ring base per C2H queue, as programmed in its SW context. The stream tasks
@@ -3240,8 +3238,8 @@ begin
   // msix_enable bit (bit 31 of DW0 in the MSI-X Capability Control register).
   //
   // CPM6 checks the function's MSI-X enable. When it is 0, CPM6 asserts both
-  // msix_grant AND msix_error for every interrupt request; the DMA treats the
-  // grant as success, so the host never receives the MSI-X message.
+  // msix_grant AND msix_error for every interrupt request, and the host never
+  // receives the MSI-X message.
   begin
     bit         cap_err;
     bit [31:0]  cap_dw0;

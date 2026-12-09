@@ -33,8 +33,9 @@
 // Note: s_axi_reg AWID/ARID are tied to {1'b0,1'b0} in design_1.v (constants,
 //       not wires) — cannot be captured by bind. Hardcoded as 2'b00 in monitor.
 //
-// Note: tm_dsc_sts signals are internal to cpm6_qdma_0 — not exposed at
-//       design_1 wire scope. Only tm_dsc_sts_rdy (tied to constant 1) exists.
+// Note: this agent does not observe tm_dsc_sts. In this design tm_dsc_sts is a
+//       block-design port (tm_dsc_sts_0) wired to the descriptor-credit logic;
+//       the C2H source agent observes it (bind.c2h_src.sv).
 //
 // Config DB key registered: "vif_qdma_periph" (global path "*")
 

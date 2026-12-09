@@ -17,9 +17,9 @@
 
 // qdma_periph_tm_dsc_if.sv — Portless SV interface for tm_dsc_sts observation
 //
-// tm_dsc_sts (traffic-manager descriptor status) is not exposed at the BD wire
-// scope (the BD carries only the tied-constant tm_dsc_sts_rdy), so it has its
-// own interface rather than fields in qdma_periph_if.sv.
+// tm_dsc_sts (traffic-manager descriptor status) has its own interface rather
+// than fields in qdma_periph_if.sv. In this testbench the C2H source agent
+// drives it (bind.c2h_src.sv).
 //
 // Field set mirrors the qdma_boundary_probe TM_DSC_STS capture for log-format
 // consistency.
