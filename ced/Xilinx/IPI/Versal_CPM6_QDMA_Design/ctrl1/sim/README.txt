@@ -157,8 +157,8 @@ TLPs themselves.
 AVAILABLE TESTS
 --------------------------------------------------------------------------------
 test_qdma_h2c_c2h_mm_Mfnc_MQ -- multi-queue, H2C+C2H MM DMA test across PF
-and/or VF functions. Default and preferred mode is POLL (+IRQ_EN=0); interrupt
-mode (+IRQ_EN=1) is not supported when VFs are in use. See the test file header
+and/or VF functions. Default mode is POLL (+IRQ_EN=0); interrupt mode
+(+IRQ_EN=1) is supported on the PF and the VFs. See the test file header
 for the full plusarg list(NUM_PF_TEST/NUM_VF_TEST/NUM_Q_TEST/PIDX/DMA_BYTE_CNT/DIRECTION/
 NUM_DMA_PORTS), and pass them via PARG_EXTRA as shown in step 5.
 

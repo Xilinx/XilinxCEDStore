@@ -12,7 +12,7 @@
 | **Tools Required** | Vivado 2026.2, VCS/Verdi Y-2026.03-SP1 or Questa 2026.2, with UVM 1.1, Avery PLI/apci-xactor 2025.3_1, CPM6 Secure IP package |
 | **Simulators Validated** | VCS (waveform viewing via Verdi), Questa |
 | **Board Part** | None selected in the Vivado project -- the design targets the supported part directly. The CPM6 configuration is set up for the VPK360 board (`CPM6_BOARD=VPK360`), so GT lanes and PERST are allocated as per the VPK360 schematic -- see [Board Configuration](#board-configuration) |
-| **Key Features Shown** | Multi-queue H2C/C2H MM or stream DMA via `cpm6_qdma_v1_0`'s descriptor-ring engine, SR-IOV (8 VFs behind 1 PF), PCIe Gen6 X2 or X8 link, POLL mode |
+| **Key Features Shown** | Multi-queue H2C/C2H MM or stream DMA via `cpm6_qdma_v1_0`'s descriptor-ring engine, SR-IOV (8 VFs behind 1 PF), PCIe Gen6 X2 or X8 link, POLL or MSI-X interrupt completion |
 | **Not Intended For** | Production deployment, performance benchmarking |
 | **Time to First Success** | ~20-30 minutes (compile + optimize + simulate) |
 
@@ -32,7 +32,7 @@ By working through this example design, you will learn how to:
 
 - **Multi-queue H2C/C2H MM DMA** -- descriptor-ring-based host-to-card and card-to-host transfers, one test class covering both directions across an arbitrary number of queues/PFs
 - **SR-IOV** -- 1 PF, 8 VFs (`CPM6_CTRL1_SRIOV_CAP_EN=1`, `CPM6_CTRL1_VFG0_TOTAL_VFS=8`)
-- **MSI-X interrupt generation** -- 8 vectors/function (`CPM6_CTRL1_PF0_MSIX_VECTORS 8`); POLL (`+IRQ_EN=0`) is the default and preferred completion mode -- INTERRUPT (`+IRQ_EN=1`) is not supported when VFs are in use
+- **MSI-X interrupt generation** -- 8 vectors/function (`CPM6_CTRL1_PF0_MSIX_VECTORS 8`); POLL (`+IRQ_EN=0`) is the default completion mode; INTERRUPT (`+IRQ_EN=1`) is supported on the PF and the VFs
 - **PCIe Gen6 link** -- lane rate (16.0/32.0/64.0 GT/s) and link width (X2/X8) selectable via the CED GUI
 - **Streaming DMA option** -- H2C/C2H AXI4-Stream with a register-driven C2H packet generator; see [Streaming Design](#streaming-design)
 
@@ -221,7 +221,7 @@ sequenceDiagram
     Host->>Host: poll CIDX via BAR read
 ```
 
-Completion is reported through two independent mechanisms, selectable per test run: **writeback** (always active, tracked by the testbench scoreboard independent of interrupt mode) and **MSI-X** (`+IRQ_EN=1`, one interrupt per completing queue/function, 8 vectors/function -- not supported when VFs are in use).
+Completion is reported through two independent mechanisms, selectable per test run: **writeback** (always active, tracked by the testbench scoreboard independent of interrupt mode) and **MSI-X** (`+IRQ_EN=1`, one interrupt per completing queue/function, 8 vectors/function).
 
 ## Memory Architecture
 
@@ -417,7 +417,7 @@ dma-from-device -d /dev/qdma01000-ST-0 -s 512 -c 7 -f c2h.bin
 
 - **Link bandwidth**: default configuration is PCIe Gen6 X2 (`64.0_GT/s` x 2 lanes) -- the theoretical maximum raw link bandwidth for this CED's default settings; lower lane rates (`16.0`/`32.0_GT/s`) and link width `X8` are selectable via the CED GUI.
 - **Aperture window size caps single-transfer addressability**: `CPM_AXI_PL0`/`PL1` apertures each decode only a 64 KB window (`0x0-0xFFFF`); transfers must stay within that decoded window, not any larger BAR/address space.
-- **MSI-X vector sharing under SR-IOV**: 8 MSI-X vectors are available per function; SR-IOV enables 8 VFs behind the 1 PF. INTERRUPT mode is not supported with VFs, so multi-VF runs rely on the always-active writeback CIDX update plus host-side POLL, not per-queue MSI-X, for completion detection.
+- **MSI-X vector sharing under SR-IOV**: 8 MSI-X vectors are available per function; SR-IOV enables 8 VFs behind the 1 PF, each with its own 8 MSI-X vectors.
 - The bounds above are structural limits derived from the link and aperture configuration, not measured throughput.
 
 ## Generated Logs
