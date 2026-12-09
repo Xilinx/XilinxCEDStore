@@ -13,7 +13,7 @@ Steps to run CPM6 QDMA (CTRL1) simulation
     the necessary licenses or point to the license servers needed to access them as explained in
     their respective manuals.
     a. Vivado            - 2026.2
-    b. VCS / Verdi       - X-2025.06-SP2 (Verdi 2025.06-SP2-2 optional, waveforms)
+    b. VCS / Verdi       - Y-2026.03-SP1 (Verdi optional, waveforms)
     c. UVM Library       - 1.1
     d. Avery PLI         - 2025.3_1, from the version-matched bundle (see step 3a)
     e. Avery apci-xactor - 2025.3_1
@@ -60,7 +60,7 @@ Steps to run CPM6 QDMA (CTRL1) simulation
        OTHERS=?/synopsys_sim.setup and compile.sh fails with Error-[SETUP_INCLUDE_ERR].
 
     Verify:
-         echo $VCS_HOME       # should show X-2025.06-SP2 path
+         echo $VCS_HOME       # should show Y-2026.03-SP1 path
          echo $AVERY_PLI      # must be the bundle-matched install (see NOTE above)
          echo $AVERY_PCIE     # should show apcievip-2025.3_1 path
          echo $CPM6_SECUREIP  # should show your extracted path

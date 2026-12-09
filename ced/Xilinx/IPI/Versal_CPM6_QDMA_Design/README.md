@@ -26,7 +26,7 @@ By working through this example design, you will learn how to:
 - Configure CPM6 Controller 1 in DMA Bridge mode (PCIe Gen6, link width X2 or X8) with SR-IOV (1 PF + 8 VFs)
 - Program QDMA queue contexts, descriptor rings, and function-map registers over the PCIe link
 - Drive multi-queue H2C/C2H DMA traffic and observe per-queue completion via byte-count tracking and writeback
-- Build and run the simulation using VCS, with optional Verdi/FSDB waveform viewing
+- Build and run the simulation using VCS (with optional Verdi/FSDB waveform viewing) or Questa
 
 ### Included Features
 
@@ -43,7 +43,7 @@ By working through this example design, you will learn how to:
 - Board-aware CPM6 configuration: `CPM6_BOARD=VPK360`, so lane and PERST allocation follow the VPK360 schematic -- see [Board Configuration](#board-configuration).
 - 3 DMA apertures (2 real BRAM-backed PL ports + 1 NoC-routed descriptor (DSC) memory access path) -- see [DMA Subsystem](#dma-subsystem).
 - MSI-X: 8 vectors/function, table/PBA offsets `0x14000`/`0x15000`.
-- VCS/UVM + Avery PCIe VIP simulation environment with a single, parameterized multi-queue H2C/C2H MM DMA test.
+- UVM + Avery PCIe VIP simulation environment for VCS or Questa. The Memory Mapped design ships a parameterized multi-queue H2C/C2H DMA test, an IDE test and a register-access test -- see [Available Tests](#available-tests).
 
 ## Board Configuration
 
@@ -74,15 +74,15 @@ These are the only options presented at generation time; everything else in the 
 
 `IDE` enables the CPM6 IDE capability and the Link and Selective IDE streams on Controller 1 (`CPM6_CTRL1_IDE_CAP_EN`,
 `CPM6_CTRL1_LINK_IDE_STREAM_EN`, `CPM6_CTRL1_SELECTIVE_IDE_STREAM_EN`; all 0 when `IDE` is off) and turns `DDR_EN` on.
-The SEC firmware on RPU R5_0 programs the IDE keys and reaches DDR through the NoC at 0x0.
+The IDE firmware (SEC firmware) on RPU R5_0 programs the IDE keys and reaches DDR through the NoC at 0x0.
 
 `DDR_EN` adds an LPDDR5 memory controller to the design's NoC, the LPDDR5 / `sys_clk0` ports and the DDR constraints
 (`platform/constrs`), and the SoC platform (`platform/run.tcl`) PS peripherals and PS ports. Without `IDE`/`DDR_EN` the generated
 design is unchanged except that the three CPM6 IDE properties are 0.
 
-`fw/` is a placeholder for the SEC firmware; the CED flow does not build it or include it in the PDI.
+`fw/` is a placeholder for the IDE firmware; the CED flow does not build it or include it in the PDI.
 
-IDE is verified in simulation with `test_qdma_ide_basic`. On hardware an `IDE` design needs the SEC firmware, which is not
+IDE is verified in simulation with `test_qdma_ide_basic`. On hardware an `IDE` design needs the IDE firmware, which is not
 provided with this CED: the design starts with configuration request retry (CRS) enabled and the firmware clears it, so
 without the firmware the host does not enumerate the endpoint. See
 [Running the IDE firmware](#running-the-ide-firmware-ide-option).
@@ -364,7 +364,7 @@ Simulation completes with `UVM_ERROR : 0` and `UVM_FATAL : 0` in the report summ
 
 This Memory_Mapped CED ships three test classes. `test_qdma_ide_basic` (the default with `IDE`) establishes a Link IDE stream and then runs the DMA test below over it with the same plusargs. `test_qdma_h2c_c2h_mm_Mfnc_MQ` -- multi-queue, H2C+C2H MM DMA across PF and/or VF functions. It is configured entirely via plusargs (`NUM_PF_TEST`/`NUM_VF_TEST`/`NUM_Q_TEST`/`PIDX`/`DMA_BYTE_CNT`/`IRQ_EN`/`DIRECTION`/`NUM_DMA_PORTS`) -- see the header of `test_qdma_h2c_c2h_mm_Mfnc_MQ.sv` for the full list. With no plusargs the test randomizes within a bounded range so a default run stays short; explicit plusargs override that range.
 
-On a design generated with `IDE`, run `test_qdma_ide_basic`. Such a design starts with configuration request retry (CRS) enabled and has a DOE capability in its IDE capability chain; on hardware the SEC firmware clears CRS and answers DOE, and in simulation `test_qdma_ide_basic` does both before enumeration. `test_qdma_h2c_c2h_mm_Mfnc_MQ` on its own does not, so on an `IDE` design it stops at bus enumeration.
+On a design generated with `IDE`, run `test_qdma_ide_basic`. Such a design starts with configuration request retry (CRS) enabled and has a DOE capability in its IDE capability chain; on hardware the IDE firmware clears CRS and answers DOE, and in simulation `test_qdma_ide_basic` does both before enumeration. `test_qdma_h2c_c2h_mm_Mfnc_MQ` on its own does not, so on an `IDE` design it stops at bus enumeration.
 
 `make smoke` runs this test with the default configuration.
 
@@ -382,7 +382,7 @@ For the Streaming design, C2H data comes from the C2H generator; see [Running th
 
 #### Running the IDE firmware (IDE option)
 
-The SEC firmware runs on RPU core R5_0 from DDR (the `IDE` option adds the DDR). It is not provided with this CED.
+The IDE firmware runs on RPU core R5_0 from DDR (the `IDE` option adds the DDR). It is not provided with this CED.
 Placeholders in `<>` are yours to fill in; `<fw_elf>` is the firmware ELF (for example `fw/ide_fw.elf`).
 
 1. Generate the Memory_Mapped design with `IDE` selected and run the implementation through PDI generation. The
