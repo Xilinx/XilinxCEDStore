@@ -94,11 +94,19 @@ class test_ide_basic extends base_ep_test;
   apci_ide_key_iv_t ide_key[24];
 
   //===========================================================================
+  // Environment Configuration
+  //===========================================================================
+  virtual function void setup_env_cfg();
+    super.setup_env_cfg();
+    env_cfg.ps_isr_agnt = ACTIVE_AGNT;
+  endfunction
+
+  //===========================================================================
   // Constructor
   //===========================================================================
   function new(string name, uvm_component parent);
     super.new(name, parent);
-    
+
     // Create config objects
     link_ide_cfg = new();
     sel_ide_cfg = new();
@@ -167,10 +175,19 @@ class test_ide_basic extends base_ep_test;
   // Post CDO Load Phase
   //===========================================================================
   virtual task post_cdo_load();
+    seq_disable_crs crs_seq = seq_disable_crs::type_id::create("crs_seq");
     super.post_cdo_load();
 
     if (!fw_available) begin
       setup_doe_interrupt_handlers();
+      env.ps_sem.get(1);
+      for (int i = 0; i < 2; i++) begin
+        if (dut_ctrlr_en[i]) begin
+          crs_seq.index = i;
+          crs_seq.start(env.ps_vip_vsqr);
+        end
+      end
+      env.ps_sem.put(1);
     end
 
     env.shim.vip.cfg_info.bypass_spdm_flow = bypass_spdm_flow;
@@ -401,25 +418,29 @@ class test_ide_basic extends base_ep_test;
     seq_program_ide_key ide_seq = seq_program_ide_key::type_id::create("ide_prg_seq");
     
     env.ps_sem.get(1);
-    for (int i = key_start; i < key_end; i++) begin
-      bit rp_rx_key = (i / 3) % 2;     // First 3 keys are one direction, next 3 are the other
-      bit is_k      = (i / 6) % 2;     // First 6 keys are K=0, last 6 keys are K=1
-      // Slot map:
-      //   Selective K0 -> 0,1,2
-      //   Link      K0 -> 3,4,5
-      //   Selective K1 -> 6,7,8
-      //   Link      K1 -> 9,10,11
-      int idx       = (i % 3) + idx_offset + (is_k * 6);
+    for (int c = 0; c < 2; c++) begin
+      if (!dut_ctrlr_en[c]) continue;
+      for (int i = key_start; i < key_end; i++) begin
+        bit rp_rx_key = (i / 3) % 2;     // First 3 keys are one direction, next 3 are the other
+        bit is_k      = (i / 6) % 2;     // First 6 keys are K=0, last 6 keys are K=1
+        // Slot map:
+        //   Selective K0 -> 0,1,2
+        //   Link      K0 -> 3,4,5
+        //   Selective K1 -> 6,7,8
+        //   Link      K1 -> 9,10,11
+        int idx       = (i % 3) + idx_offset + (is_k * 6);
 
-      `uvm_info(get_type_name,
-                $sformatf("DUT IDE key index=%0d substream=%s dir=%s k=%0d hw_idx=%0d %s",
-                          i, ide_substream_name_from_idx(i), ide_dir_name(rp_rx_key),
-                          is_k, idx, ide_key_summary(ide_key[i])),
-                UVM_NONE)
-      ide_seq.index   = idx;
-      ide_seq.tx      = rp_rx_key;
-      ide_seq.ide_key = ide_key[i];
-      ide_seq.start(env.ps_vip_vsqr);
+        `uvm_info(get_type_name,
+                  $sformatf("DUT IDE key ctrl=%0d index=%0d substream=%s dir=%s k=%0d hw_idx=%0d %s",
+                            c, i, ide_substream_name_from_idx(i), ide_dir_name(rp_rx_key),
+                            is_k, idx, ide_key_summary(ide_key[i])),
+                  UVM_NONE)
+        ide_seq.ctrlr   = c;
+        ide_seq.index   = idx;
+        ide_seq.tx      = rp_rx_key;
+        ide_seq.ide_key = ide_key[i];
+        ide_seq.start(env.ps_vip_vsqr);
+      end
     end
     env.ps_sem.put(1);
   endtask

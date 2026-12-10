@@ -7,29 +7,26 @@ class cseq_core_bd_ide_cfg_mb extends cseq_core_doe_discovery_cfg_mb;
   endfunction
 
   task bd_program_ide_key();
+    // doe_data[2]: bit 31 = TX path, bits 3:0 = IDE key index
+    bit        tx   = doe_data[2][31];
+    // IDE AES block of this controller; its RX registers are 'h800 above the TX ones
+    bit [31:0] base = 'hFC860000 + (ctrlr * 'h10_0000) + ((1-tx) * 'h800);
     logic [31:0] rd_data;
-  
+
     if (doe_data[1] == 'hc) begin
-      axi_wr('hFC860020+(ctrlr*'h10_0000), doe_data[3]);
-      axi_wr('hFC860024+(ctrlr*'h10_0000), doe_data[4]);
-      axi_wr('hFC860028+(ctrlr*'h10_0000), doe_data[5]);
-      axi_wr('hFC86002C+(ctrlr*'h10_0000), doe_data[6]);
-      axi_wr('hFC860030+(ctrlr*'h10_0000), doe_data[7]);
-      axi_wr('hFC860034+(ctrlr*'h10_0000), doe_data[8]);
-      axi_wr('hFC860038+(ctrlr*'h10_0000), doe_data[9]);
-      axi_wr('hFC86003C+(ctrlr*'h10_0000), doe_data[10]);
-      axi_wr('hFC860040+(ctrlr*'h10_0000), doe_data[11]);
-      axi_wr('hFC860044+(ctrlr*'h10_0000), doe_data[12]);
-      
-      //Bit 31 set is for TX path
-      //Bit 3:0 is for IDE Key index
-      axi_wr('hFC860814+(ctrlr*'h10_0000), (32'h00010000<<doe_data[2][31]) | doe_data[2][3:0]);
+      for (int j = 0; j < 8; j++) begin
+        axi_wr(base + 'h20 + j*4, doe_data[3+j]);
+      end
+      axi_wr(base + 'h40, doe_data[11]);
+      axi_wr(base + 'h44, doe_data[12]);
+
+      axi_wr(base + 'h14, ((32'h00040000 * tx) | (32'h00010000) | doe_data[2][3:0]));
 
       //Poll for IDE Key Op complete
-      axi_rd('hFC860018+(ctrlr*'h10_0000), rd_data);
+      axi_rd(base + 'h18, rd_data);
       while (rd_data[0]) begin
-        axi_rd('hFC860018+(ctrlr*'h10_0000), rd_data);
-      end 
+        axi_rd(base + 'h18, rd_data);
+      end
     end else begin
       `uvm_error(get_type_name, $sformatf("BD IDE Invalid Length: %0h", doe_data[1]))
     end

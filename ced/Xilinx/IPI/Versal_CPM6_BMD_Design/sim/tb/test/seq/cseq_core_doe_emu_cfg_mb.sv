@@ -6,9 +6,12 @@ class cseq_core_doe_emu_cfg_mb extends cseq_core_doe_discovery_cfg_mb;
 
 
   function new(string name = "cseq_core_doe_emu_cfg_mb");
+    string emu_host = "localhost";
     super.new(name);
 
-    sock_client = socket_client_create("xsjpvs02", 2323);
+    // DOE emulator host is set with +DOE_EMU_HOST=<host>
+    void'($value$plusargs("DOE_EMU_HOST=%s", emu_host));
+    sock_client = socket_client_create(emu_host, 2323);
     if (sock_client < 0) begin
       `uvm_fatal("SOCK_CONN", "Failed to connect socket client")
     end
@@ -44,15 +47,15 @@ class cseq_core_doe_emu_cfg_mb extends cseq_core_doe_discovery_cfg_mb;
         send_data[12 + i*4 + 1] = (doe_data[i] >> 8) & 8'hFF;
         send_data[12 + i*4 + 0] = (doe_data[i]) & 8'hFF;
       end
-      socket_send(sock_client, send_data, send_data.size());
+      void'(socket_send(sock_client, send_data, send_data.size()));
       //Receive DOE response from socket
       rcv_data = new[4];
-      socket_recv_exact(sock_client, rcv_data, 4);
-      socket_recv_exact(sock_client, rcv_data, 4);
-      socket_recv_exact(sock_client, rcv_data, 4);
+      void'(socket_recv_exact(sock_client, rcv_data, 4));
+      void'(socket_recv_exact(sock_client, rcv_data, 4));
+      void'(socket_recv_exact(sock_client, rcv_data, 4));
       rcv_len = {rcv_data[0], rcv_data[1], rcv_data[2], rcv_data[3]};
       rcv_data = new[rcv_len];
-      socket_recv_exact(sock_client, rcv_data, rcv_len);
+      void'(socket_recv_exact(sock_client, rcv_data, rcv_len));
       for (int i = 0; i < rcv_len/4; i++) begin
         doe_data_rd.push_back({rcv_data[i*4 + 3], rcv_data[i*4 + 2], rcv_data[i*4 + 1], rcv_data[i*4 + 0]});
       end
