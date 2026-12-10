@@ -18,7 +18,7 @@ variable currentDir [file dirname $currentFile]
 source -notrace "$currentDir/run.tcl"
 
 proc getSupportedParts {} {
-  return [get_parts xcvp1202-vsva2785-3HP-e-S*]
+  return [get_parts xcvp1202-vsva2785-3HP-e-S* -quiet]
 }
 
 proc getSupportedBoards {} {
