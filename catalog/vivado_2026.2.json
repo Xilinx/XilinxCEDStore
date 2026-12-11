@@ -277,11 +277,11 @@
         "name": "cpm6_qdma",
         "display": "Versal CPM6 QDMA Design",
         "latest_revision": "1.0",
-        "commit_id": "d394a88e8e59263d681c0a06aea44f1403128d9e",
+        "commit_id": "558f97db80ca72dee23b1dcc4b7872c4977162ae",
         "revisions": [
           {
             "revision": "1.0",
-            "commit_id": "d394a88e8e59263d681c0a06aea44f1403128d9e",
+            "commit_id": "558f97db80ca72dee23b1dcc4b7872c4977162ae",
             "date": "25-09-2026:04:51:43",
             "history": "Added board Versal CPM6 QDMA Design v1.0"
           }
