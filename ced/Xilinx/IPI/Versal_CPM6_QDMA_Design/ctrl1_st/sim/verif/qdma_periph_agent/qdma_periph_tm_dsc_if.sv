@@ -1,0 +1,47 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
+// qdma_periph_tm_dsc_if.sv — Portless SV interface for tm_dsc_sts observation
+//
+// tm_dsc_sts (traffic-manager descriptor status) has its own interface rather
+// than fields in qdma_periph_if.sv. In this testbench the C2H source agent
+// drives it (bind.c2h_src.sv).
+//
+// Field set mirrors the qdma_boundary_probe TM_DSC_STS capture for log-format
+// consistency.
+
+interface qdma_periph_tm_dsc_if ();
+
+   logic         clk;
+   logic         rst_n;
+
+   logic         tm_dsc_sts_vld;
+   logic         tm_dsc_sts_byp;
+   logic         tm_dsc_sts_qen;
+   logic         tm_dsc_sts_dir;
+   logic         tm_dsc_sts_mm;
+   logic         tm_dsc_sts_error;
+   logic [12:0]  tm_dsc_sts_qid;
+   logic [15:0]  tm_dsc_sts_avl;
+   logic [2:0]   tm_dsc_sts_port_id;
+   logic         tm_dsc_sts_qinv;
+   logic         tm_dsc_sts_irq_arm;
+   logic [11:0]  tm_dsc_sts_func;
+   logic [15:0]  tm_dsc_sts_pidx;
+   logic         tm_dsc_sts_rdy;
+
+endinterface

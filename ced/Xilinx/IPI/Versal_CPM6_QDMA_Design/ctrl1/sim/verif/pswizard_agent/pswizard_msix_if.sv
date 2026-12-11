@@ -1,20 +1,24 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // pswizard_msix_if.sv - MSI-X control-FSM observation interface
 //
-// Exposes the enable-lookup path inside the CPM6 MSI-X controller
-// (`CPM6_MSIX_CTRL) so the VF-index computation is readable from
-// cpm6_qdma_dbg.log rather than only from a waveform.
-//
-// Why this exists: the VF-index skew fixed 2026-08-21 changed
-// msix_user_vf_index, and that net appeared in NO log anywhere. It could only
-// be read by converting an FSDB captured with FSDB_SECIP=2. That made two
-// distinct outcomes indistinguishable from a log -- "the fix is compiled in
-// and worked" versus "the patched rfs was never compiled" -- because both
-// leave MSI-X errors in place. Publishing the index closes that gap.
-//
-// Widths are deliberately over-provisioned relative to the RTL nets, which are
-// sized from the NUM_VFS/NUM_PFS parameters of the bound instance. Port
-// connection zero-extends the narrower actual, so one interface serves every
-// configuration; the bind does not need to know the parameter values.
+// Not bound in this testbench. Compiled because pswizard_monitor declares a
+// virtual pswizard_msix_if member (see pkg.pswizard_agent.sv).
 `ifndef __PSWIZARD_MSIX_IF_SV__
 `define __PSWIZARD_MSIX_IF_SV__
 
@@ -23,7 +27,7 @@ interface pswizard_msix_if;
    logic         clk;
    logic         rst_n;
 
-   // --- Requester side (msix_user_if_i), sampled combinationally ---
+   // --- Requester side, sampled combinationally ---
    logic         user_req;
    logic         user_grant;
    logic         user_error;
@@ -34,8 +38,6 @@ interface pswizard_msix_if;
    logic [1:0]   user_operation;
 
    // --- The enable lookup itself ---
-   // msix_user_vf_index is THE signal the 2026-08-21 fix changed. Everything
-   // else here is context for interpreting it.
    logic [15:0]  msix_user_vf_index;
    logic         user_function_is_enabled;
    logic [255:0] msix_vf_msix_enable;

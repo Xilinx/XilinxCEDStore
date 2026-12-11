@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 package shim_pkg;
 
   // Avery VIP uses these values so we set ours to these so that 
@@ -9,7 +11,7 @@ package shim_pkg;
   `include "uvm_macros.svh" 
   import uvm_pkg::*;
 
-  // SNPS VIP
+  // AXI verification IP packages
 `ifdef CPM6_RTL
   import svt_uvm_pkg::*; 
   import svt_axi_uvm_pkg::*; 

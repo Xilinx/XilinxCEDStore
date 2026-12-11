@@ -1,13 +1,24 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
+`timescale 1ns/1ps
 // bind.qdma_periph.sv — Bind QDMA periphery monitor to the cpm6_qdma BD wrapper
 //
-// This CED's BD wrapper module type is `cpm6_qdma`, confirmed via
-// cpm6_qdma.gen/.../sim/cpm6_qdma.v and this project's own bind.pswizard.sv,
-// which already binds the same module. Wire names/widths at this scope
-// (qdma_s_axi_mem_*, qdma_s_axi_reg_*, qdma_M_AXIL_DBI_*,
-// cpm6_qdma_0_PCIE_MSIX_*) were verified directly against the generated
-// netlist.
-//
-// Bind target: plain "bind cpm6_qdma" (same as this project's own PSW).
+// Bind target: the BD wrapper module cpm6_qdma (same as bind.pswizard.sv).
 //
 // All cpm6_qdma wires are declared as input ports so that the bind statement's
 // (.*) connects them via standard port resolution (IEEE 1800-2017 section
@@ -24,14 +35,9 @@
 //       (constants, not wires) — cannot be captured by bind. Hardcoded as
 //       2'b00 in monitor.
 //
-// Note: tm_dsc_sts is NOT wired here (no bind.tm_dsc_sts.sv in this project —
-//       it needs a `CPM6_TOP_WRAPPER macro / cpm6_qdma_ver.svh, which this
-//       project does not have). qdma_periph_tm_dsc_if.sv is still compiled
-//       (the monitor's build_phase references the type), but its config_db
-//       get is a soft/non-fatal get — tm_dsc_sts observation is simply
-//       disabled here (one-time uvm_warning). Full tm_dsc_sts coverage for
-//       this project instead comes from the pre-existing
-//       qdma_boundary_probe.sv, which already captures it in full.
+// Note: tm_dsc_sts is not a port of this module. qdma_periph_connect.v
+//       connects it to a qdma_periph_tm_dsc_if and registers that as
+//       "vif_tm_dsc_sts"; qdma_base_test passes it to the monitor.
 //
 // Config DB key registered: "vif_qdma_periph" (global path "*")
 
@@ -120,9 +126,8 @@ module bind_qdma_periph
    input wire          qdma_s_axi_reg_BREADY,
    input wire [1:0]    qdma_s_axi_reg_BRESP,
 `ifdef ENABLE_AXI_REG_BUSER_BIND
-   // BUSER preserved here for re-enablement: dropped from this project's wires
-   // when the BD topology was updated; re-enable via +define+ENABLE_AXI_REG_BUSER_BIND
-   // when the BD restores the qdma_s_axi_reg BUSER sideband.
+   // qdma_s_axi_reg BUSER is not a wire of this BD; define
+   // ENABLE_AXI_REG_BUSER_BIND only for a BD that carries it.
    input wire [2:0]    qdma_s_axi_reg_BUSER,
 `endif
    input wire          qdma_s_axi_reg_BVALID,
@@ -436,22 +441,12 @@ module bind_qdma_periph
    assign qdma_periph_if_inst.msix_vfunc_num    = cpm6_qdma_0_PCIE_MSIX_vfunc_num;
 
    // ----------------------------------------------------------------
-   // Config DB and debug probe
+   // Config DB
    // ----------------------------------------------------------------
    initial begin
       uvm_pkg::uvm_config_db#(virtual qdma_periph_if)::set(
          null, "*", "vif_qdma_periph", qdma_periph_if_inst);
-      $display("[BIND_DBG] %0t bind_qdma_periph: instantiated, config_db set", $time);
-      #1;
-      // [DBGFIX 0624] disabled - port idents unresolvable in initial block under bind(.*), broke elaboration
-      // $display("[BIND_DBG] %0t bind_qdma_periph: clk=%b rst_n=%b mem_awvalid=%b reg_awvalid=%b (X=port not connected)",
-               // $time, ps_wizard_0_pl0_ref_clk,
-               // proc_sys_reset_0_peripheral_aresetn,
-               // qdma_s_axi_mem_AWVALID,
-               // qdma_s_axi_reg_AWVALID);
    end
 
 endmodule : bind_qdma_periph
 `default_nettype none
-
-bind cpm6_qdma bind_qdma_periph bind_qdma_periph_inst (.*);

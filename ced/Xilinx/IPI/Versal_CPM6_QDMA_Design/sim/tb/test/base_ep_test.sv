@@ -1,3 +1,5 @@
+// Portions of this file consist of AI-generated content.
+
 /* DESCRIPTION
  * This class configures the VIP as RP and DUT as EP and instructs both to 
    link up in PCIe mode so tests need not worry about these common settings.
@@ -14,13 +16,16 @@ class base_ep_test extends test_enum;
   logic [1:0] dut_ctrlr_en;
 
   virtual function void end_of_elaboration_phase(uvm_phase phase);
+    logic en_arg;
     super.end_of_elaboration_phase(phase);
     // Default each DUT controller to enabled, which affects CDO programming
-    // Extended tests should set these members before this phase
-    if (!$value$plusargs("CTRLR0_EN=%b",dut_ctrlr_en[0]) && dut_ctrlr_en[0]===1'bx)
-      dut_ctrlr_en[0] = 1'b1;
-    if (!$value$plusargs("CTRLR1_EN=%b",dut_ctrlr_en[1]) && dut_ctrlr_en[1]===1'bx)
-      dut_ctrlr_en[1] = 1'b1;
+    // Extended tests should set these members before this phase.
+    // The plusarg is read into a whole variable: Questa does not write a
+    // $value$plusargs result into a bit-select of a class property.
+    if ($value$plusargs("CTRLR0_EN=%b", en_arg)) dut_ctrlr_en[0] = en_arg;
+    else if (dut_ctrlr_en[0]===1'bx)             dut_ctrlr_en[0] = 1'b1;
+    if ($value$plusargs("CTRLR1_EN=%b", en_arg)) dut_ctrlr_en[1] = en_arg;
+    else if (dut_ctrlr_en[1]===1'bx)             dut_ctrlr_en[1] = 1'b1;
     // Basic setup
     for (int ii=0; ii<2; ii++) begin
       // VIP as RP

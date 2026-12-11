@@ -1,3 +1,4 @@
+# Portions of this file consist of AI-generated content.
 
 ################################################################
 # This is a generated script based on design: design_1
@@ -165,7 +166,156 @@ if { $bCheckIPsPassed != 1 } {
 
 # Procedure to create entire design; Provide argument to make
 # procedure reusable. If parentCell is "", will use root.
-proc create_root_design { parentCell } {
+# LPDDR5 on the CED's own NoC, same settings as platform/run.tcl
+proc ced_noc_enable_ddr {noc} {
+  set_property -dict [list \
+    CONFIG.C0_CH0_LPDDR5_BOARD_INTERFACE {Custom} \
+    CONFIG.DDR5_DEVICE_TYPE {Components} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_ADDRESS_MAP) {NA,NA,NA,NA,NA,NA,NA,NA,RA15,RA14,RA13,RA12,RA11,RA10,RA9,RA8,RA7,RA6,RA5,RA4,RA3,RA2,RA1,RA0,BA1,BA0,BG1,BG0,CA5,CA4,CA3,CA2,CA1,CA0,NC,NC,NC,NC,NA,NA} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_AUTO_PRECHARGE) {true} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_BA_ADDR_WIDTH) {2} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_BACKGROUND_SCRUB) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_BOARD_INTRF_EN) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_BG_WIDTH) {2} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_BURST_ADDR_WIDTH) {4} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_CAL_MASK_POLL) {ENABLE} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_COL_ADDR_WIDTH) {6} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_CONFIG13_OPT) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_CONTROLLERTYPE) {LPDDR5_SDRAM} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_CRYPTO) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DATA_WIDTH) {32} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_2T) {DISABLE} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_PAR_RCD_EN) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_RDIMM_ADDR_MODE) {DDR} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TFAW_DLR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TREFSBRD) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TREFSBRD_DLR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TREFSBRD_SLR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TRFC1) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TRFC1_DLR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TRFC1_DPR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TRFC2) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TRFC2_DLR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TRFC2_DPR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TRFCSB) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DDR5_TRFCSB_DLR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DM_EN) {true} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DQS_OSCI_EN) {DISABLE} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DRAM_SIZE) {16Gb} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_DRAM_WIDTH) {x16} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_EXTENDED_DDRMC5E) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_CL) {64} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_DDR5_TCCD_L_WR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_DDR5_TCCD_L_WR2) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_DDR5_TCCD_L_WR2_RU) {16} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_DDR5_TCCD_L_WR_RU) {32} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_DDR5_TPD) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_DDR5_TRP) {18000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_DDR5_TRRD_L) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_LP5_BANK_ARCH) {BG} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_LP5_TCSPD) {11087} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_LP5_TRPAB) {21000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_LP5_TRPPB) {18000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_LP5_TRRD) {3750} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_RL) {22} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_TCCD_L) {4} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_TCK) {1087} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_TFAW) {15000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_TRAS) {42000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_TRCD) {18000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_TRTP) {7500} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_TRTP_RU) {24} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_TXP) {7000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_TZQLAT) {30000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F0_WL) {11} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_CL) {64} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_DDR5_TCCD_L_WR) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_DDR5_TCCD_L_WR2) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_DDR5_TCCD_L_WR2_RU) {16} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_DDR5_TCCD_L_WR_RU) {32} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_DDR5_TPD) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_DDR5_TRP) {18000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_DDR5_TRRD_L) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_LP5_BANK_ARCH) {BG} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_LP5_TCSPD) {11087} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_LP5_TRPAB) {21000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_LP5_TRPPB) {18000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_LP5_TRRD) {3750} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_RL) {22} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_TCCD_L) {4} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_TCK) {1087} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_TFAW) {15000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_TRAS) {42000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_TRCD) {18000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_TRTP) {7500} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_TRTP_RU) {24} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_TXP) {7000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_TZQLAT) {30000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_F1_WL) {11} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_FREQ_SWITCHING) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_INIT_TIMEOUT) {0X0068CF0E} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_INLINE_ECC) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_INPUTCLK0_PERIOD) {3125} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_INTERLEAVE_SIZE) {0} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LATENCY_MODE) {x16} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LBDQ_SWAP) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LOW_TRFC_DPR) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LP5_TPBR2ACT) {7500} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LP5_TPBR2PBR) {90000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LP5_TRFCAB) {280000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LP5_TRFCPB) {140000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LP5_TRFMAB) {280000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LP5_TRFMPB) {190000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_LP5_X64_EN) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MAIN_DEVICE_TYPE) {Components} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MC0_CONFIG_SEL) {config13} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MC1_CONFIG_SEL) {config13} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MC2_CONFIG_SEL) {config13} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MC3_CONFIG_SEL) {config13} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MC4_CONFIG_SEL) {config13} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MC5_CONFIG_SEL) {config13} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MC6_CONFIG_SEL) {config13} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MC7_CONFIG_SEL) {config13} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_MEMORY_DENSITY) {4GB} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_NUM_CH) {1} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_NUM_CK) {1} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_NUM_MC) {1} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_NUM_MCP) {1} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_NUM_RANKS) {1} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_OP_TEMPERATURE) {LOW} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_OTF_SCRUB) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_PERIODIC_READ) {ENABLE} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_PRE_DEF_ADDR_MAP_SEL) {ROW_BANK_COLUMN} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_RDIMM_DUAL_SLOT) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_RD_DBI) {true} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_REFRESH_MODE) {NORMAL} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_REFRESH_TYPE) {ALL_BANK} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_REF_AND_PER_CAL_INTF) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_REG_SCRUB_INTVL) {0x015180} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_ROW_ADDR_WIDTH) {16} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_SCRUB_SIZE) {1} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_SELF_REFRESH) {DISABLE} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_SILICON_REVISION) {NA} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_SPEED_GRADE) {LPDDR5X-7500} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_SYSTEM_CLOCK) {Differential} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_TREFI) {3906000} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_UBLAZE_BLI_INTF) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_USER_REFRESH) {false} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_WL_SET) {A} \
+    CONFIG.DDRMC5_CONFIG(DDRMC5_WR_DBI) {true} \
+    CONFIG.DDRMC5_NUM_CH {1} \
+    CONFIG.INLINE_HDL {false} \
+    CONFIG.MC_BOARD_INTRF_EN {false} \
+    CONFIG.MC_CHAN_REGION0 {DDR_CH0_LEGACY} \
+    CONFIG.NUM_MC {1} \
+    CONFIG.NUM_MCP {1} \
+    CONFIG.sys_clk0_BOARD_INTERFACE {Custom} \
+  ] $noc
+  connect_bd_intf_net [get_bd_intf_pins $noc/C0_CH0_LPDDR5] [get_bd_intf_ports CH0_LPDDR5_0]
+  connect_bd_intf_net [get_bd_intf_ports sys_clk0_0] [get_bd_intf_pins $noc/sys_clk0]
+}
+
+proc create_root_design { parentCell link_width lane_rate ddr_enabled ide_enabled } {
 
   variable script_folder
   variable design_name
@@ -187,6 +337,8 @@ proc create_root_design { parentCell } {
      catch {common::send_gid_msg -ssname BD::TCL -id 2091 -severity "ERROR" "Parent <$parentObj> has TYPE = <$parentType>. Expected to be <hier>."}
      return
   }
+
+  set ide_val [expr {[string is true -strict $ide_enabled] ? 1 : 0}]
 
   # Save current instance; Restore later
   set oldCurInst [current_bd_instance .]
@@ -213,6 +365,7 @@ proc create_root_design { parentCell } {
     CONFIG.num_pfs {1} \
     CONFIG.num_queues {256} \
     CONFIG.num_vfs {8} \
+    CONFIG.num_vfs_pf0 {8} \
     CONFIG.traf_man_intf {true} \
   ] $cpm6_qdma_0
 
@@ -303,14 +456,26 @@ proc create_root_design { parentCell } {
   set constant_1 [ create_bd_cell -type ip -vlnv xilinx.com:ip:xlconstant constant_1 ]
 
   # Create instance: ps_wizard_0, and set properties
+  # Controller 1 lane placement. X2 uses CPIPE lane location 6 (lanes
+  # reversed) with QUAD3_REFCLK0; for other widths the VPK360 board-aware
+  # CPM6 configuration (CPM6_BOARD) selects the lanes and reference clock.
+  set x2_lane_loc {}
+  set x2_refclk   {}
+  if {$link_width eq "X2"} {
+    set x2_lane_loc [list \
+      CONFIG.CPM6_CONFIG(CPM6_CTRL1_CPIPE_LANE_LOC) {6} \
+      CONFIG.CPM6_CONFIG(CPM6_CTRL1_CPIPE_LANE_REVERSAL_EN) {1} ]
+    set x2_refclk [list \
+      CONFIG.CPM6_CONFIG(CPM6_CTRL1_REFCLK) {QUAD3_REFCLK0} ]
+  }
   set ps_wizard_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:ps_wizard ps_wizard_0 ]
   set_property -dict [list \
     CONFIG.CPM6_CONFIG(CPM6_AXI_PL0_IF) {1} \
     CONFIG.CPM6_CONFIG(CPM6_AXI_PL1_IF) {1} \
     CONFIG.CPM6_CONFIG(CPM6_AXI_PL3_IF) {1} \
+    CONFIG.CPM6_CONFIG(CPM6_BOARD) {VPK360} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_CFG_STATUS_IF) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_CPIPE_LANE_LOC) {6} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_CPIPE_LANE_REVERSAL_EN) {1} \
+    {*}$x2_lane_loc \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_DMA_APERTURE0_BASEADDR) {0x0000_0000_0000_0000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_DMA_APERTURE0_INTERLEAVE) {None} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_DMA_APERTURE0_LIMITADDR) {0x0000_0000_0000_FFFF} \
@@ -320,7 +485,7 @@ proc create_root_design { parentCell } {
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_DMA_APERTURE2_BASEADDR) {0x0000_0201_0000_0000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_DMA_APERTURE2_DEST) {PCIE_AXI_NOC0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_DMA_APERTURE2_LIMITADDR) {0x0000_0201_003F_FFFF} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_IDE_CAP_EN) {0} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_IDE_CAP_EN) $ide_val \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION0_BAR_NUM) {BAR_1} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION0_BASEADDR) {0x0000_0000_0000_0000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION0_FUNC) {PF_0} \
@@ -331,9 +496,9 @@ proc create_root_design { parentCell } {
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION1_FUNC) {VFG_0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION1_LIMITADDR) {0x0000_0000_0000_0000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_INBOUND_REGION1_TRGTADDR) {0x0000_0000_0200_0000} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LANE_RATE) {64.0_GT/s} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LINK_IDE_STREAM_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LINK_WIDTH) {X2} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LANE_RATE) $lane_rate \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LINK_IDE_STREAM_EN) $ide_val \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_LINK_WIDTH) $link_width \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_MMIO_APERTURE0_BASEADDR) {0x0000_0000_0200_0000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_MMIO_APERTURE0_DEST) {CPM_AXI_PL3} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_MMIO_APERTURE0_LIMITADDR) {0x0000_0000_03FF_FFFF} \
@@ -342,38 +507,39 @@ proc create_root_design { parentCell } {
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_NUM_INBOUND_REGIONS) {2} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_NUM_MMIO_APERTURES) {1} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PERST) {PS_MIO_19} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR0_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR0_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR0_SIZE) {128} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR1_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR1_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR1_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR1_SIZE) {256} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR2_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR2_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR2_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR2_SIZE) {4} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR3_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR3_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR4_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR4_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR5_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR5_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR3_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR3_SIZE) {4} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR4_EN) {0} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_BAR5_EN) {0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_BIR) {BAR_0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_EN) {1} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_PBA_OFFSET) {0x15000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_TABLE_OFFSET) {0x14000} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PF0_MSIX_VECTORS) {8} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_PROTOCOL) {PCIE_6_1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_REFCLK) {QUAD3_REFCLK0} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_SELECTIVE_IDE_STREAM_EN) {1} \
+    {*}$x2_refclk \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_SELECTIVE_IDE_STREAM_EN) $ide_val \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_SRIOV_CAP_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR0_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR0_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR0_SIZE) {128} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR1_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR1_SCALE) {Megabytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR1_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR1_SIZE) {32} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR2_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR2_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR3_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR3_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR4_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR4_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR5_EN) {1} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR5_SCALE) {Megabytes} \
-    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_FIRST_VF_OFFSET) {4} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR2_SCALE) {Kilobytes} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR2_SIZE) {4} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR3_EN) {0} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR4_EN) {0} \
+    CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_BAR5_EN) {0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_MSIX_BIR) {BAR_0} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_MSIX_EN) {1} \
     CONFIG.CPM6_CONFIG(CPM6_CTRL1_VFG0_MSIX_PBA_OFFSET) {0x15000} \
@@ -388,7 +554,7 @@ proc create_root_design { parentCell } {
     CONFIG.PS_PMC_CONFIG(CPM6_AXI_PL0_IF) {1} \
     CONFIG.PS_PMC_CONFIG(CPM6_AXI_PL1_IF) {1} \
     CONFIG.PS_PMC_CONFIG(CPM6_AXI_PL3_IF) {1} \
-    CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_LINK_WIDTH) {X2} \
+    CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_LINK_WIDTH) $link_width \
     CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_MODE) {DMA_BRIDGE} \
     CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_PERST) {PS_MIO_19} \
     CONFIG.PS_PMC_CONFIG(CPM6_CTRL1_PROTOCOL) {PCIE_6_1} \
@@ -403,6 +569,20 @@ proc create_root_design { parentCell } {
     CONFIG.PS_PMC_CONFIG(PS_USE_PCIE_AXI_NOC1) {1} \
     CONFIG.PS_PMC_CONFIG(PS_USE_PMCPL_CLK0) {1} \
   ] $ps_wizard_0
+
+  # PS peripherals for the SEC firmware, same values as platform/run.tcl
+  if { $ide_val || [string is true -strict $ddr_enabled] } {
+    set_property -dict [list \
+      CONFIG.PS_PMC_CONFIG(PS_UART0_BAUD_RATE) {115200} \
+      CONFIG.PS_PMC_CONFIG(PS_UART0_PERIPHERAL) {ENABLE 1 IO PS_MIO_16:17 IO_TYPE MIO} \
+      CONFIG.PS_PMC_CONFIG(PS_UART1_BAUD_RATE) {115200} \
+      CONFIG.PS_PMC_CONFIG(PS_UART1_PERIPHERAL) {ENABLE 1 IO PMC_MIO_46:47 IO_TYPE MIO} \
+      CONFIG.PS_PMC_CONFIG(PS_TTC0_PERIPHERAL_ENABLE) {1} \
+      CONFIG.PS_PMC_CONFIG(PS_TTC1_PERIPHERAL_ENABLE) {1} \
+      CONFIG.PS_PMC_CONFIG(PS_GEN_IPI1_ENABLE) {1} \
+      CONFIG.PS_PMC_CONFIG(PS_GEN_IPI1_MASTER) {R5_0} \
+    ] $ps_wizard_0
+  }
 
 
   # Create instance: axis_ila_1, and set properties
@@ -466,7 +646,7 @@ connect_bd_intf_net -intf_net [get_bd_intf_nets cpm6_qdma_0_PCIE_MSIX] [get_bd_i
   connect_bd_intf_net -intf_net ctrl0_gt_refclk_0_1 [get_bd_intf_ports ctrl1_gt_refclk_0] [get_bd_intf_pins ps_wizard_0/ctrl1_gt_refclk]
   connect_bd_intf_net -intf_net ps_wizard_0_CPM_PCIE_AXI_NOC0 [get_bd_intf_pins ps_wizard_0/CPM_PCIE_AXI_NOC0] [get_bd_intf_pins axi_noc2_0/S00_AXI]
   connect_bd_intf_net -intf_net ps_wizard_0_CPM_PCIE_AXI_NOC1 [get_bd_intf_pins ps_wizard_0/CPM_PCIE_AXI_NOC1] [get_bd_intf_pins axi_noc2_0/S01_AXI]
-  connect_bd_intf_net -intf_net ps_wizard_0_CTRL0_GT [get_bd_intf_ports CTRL1_GT_0] [get_bd_intf_pins ps_wizard_0/CTRL1_GT]
+  connect_bd_intf_net -intf_net ps_wizard_0_CTRL1_GT [get_bd_intf_ports CTRL1_GT_0] [get_bd_intf_pins ps_wizard_0/CTRL1_GT]
   connect_bd_intf_net -intf_net ps_wizard_0_cpm_axi_pl0 [get_bd_intf_pins ps_wizard_0/cpm_axi_pl0] [get_bd_intf_pins axi_bram_ctrl_0/S_AXI]
   connect_bd_intf_net -intf_net ps_wizard_0_cpm_axi_pl1 [get_bd_intf_pins ps_wizard_0/cpm_axi_pl1] [get_bd_intf_pins axi_bram_ctrl_1/S_AXI]
   connect_bd_intf_net -intf_net ps_wizard_0_cpm_axi_pl3 [get_bd_intf_pins ps_wizard_0/cpm_axi_pl3] [get_bd_intf_pins smartconnect_0/S00_AXI]
@@ -496,7 +676,7 @@ connect_bd_intf_net -intf_net [get_bd_intf_nets qdma_s_axi_reg] [get_bd_intf_pin
   connect_bd_net -net ps_wizard_0_cpm_pcie_axi_noc1_clk  [get_bd_pins ps_wizard_0/cpm_pcie_axi_noc1_clk] \
   [get_bd_pins axi_noc2_0/aclk1]
   connect_bd_net -net ps_wizard_0_dma0_irq  [get_bd_pins ps_wizard_0/dma1_irq] \
-  [get_bd_pins cpm6_qdma_0/hdma_irq] \
+  [get_bd_pins cpm6_qdma_0/dma_irq] \
   [get_bd_pins axis_ila_1/probe0]
   set_property HDL_ATTRIBUTE.DEBUG {true} [get_bd_nets ps_wizard_0_dma0_irq]
   connect_bd_net -net ps_wizard_0_noc_axi_pmc0_clk  [get_bd_pins ps_wizard_0/noc_axi_pmc0_clk] \
@@ -531,6 +711,27 @@ connect_bd_intf_net -intf_net [get_bd_intf_nets qdma_s_axi_reg] [get_bd_intf_pin
   # Restore current instance
   current_bd_instance $oldCurInst
 
+  # DDR: LPDDR5, PS ports and DDR address plan from platform/run.tcl
+  if { [string is true -strict $ddr_enabled] } {
+    set ::platform_auto_disable 1
+    source [file join $script_folder .. platform run.tcl]
+    unset ::platform_auto_disable
+    platform_create_ports 1
+    ced_noc_enable_ddr $axi_noc2_0
+    platform_add_ddr_xdc
+    # Small PS route bandwidth: the platform default plus the QDMA's 9000 MB/s route to M01 exceeds the 16000 MB/s M01 NSU limit
+    proc platform_noc_bw {boot} {
+      return "read_bw {100} write_bw {100} read_avg_burst {4} write_avg_burst {4} initial_boot {$boot}"
+    }
+    # DDR is assigned after the PS -> NoC attach; not for cpm_0, its 0x0 is the BRAM
+    platform_apply_ps_props $ps_wizard_0
+    platform_noc_attach $ps_wizard_0 $axi_noc2_0
+    platform_noc_assign_ddr $ps_wizard_0 $axi_noc2_0 0x00000000 0x80000000 {cortexa72_0 cortexa72_1 cortexr5_0 cortexr5_1 dpc_0 pmc_0 psm_0}
+    foreach asp {cortexa72_0 cortexa72_1 cortexr5_0 cortexr5_1 pmc_0 psm_0} {
+      exclude_bd_addr_seg -target_address_space [get_bd_addr_spaces ps_wizard_0/pmcps_0_psv_$asp] [get_bd_addr_segs cpm6_qdma_0/S_AXI_MEM/Reg]
+    }
+  }
+
   validate_bd_design
   save_bd_design
 }
@@ -541,6 +742,11 @@ connect_bd_intf_net -intf_net [get_bd_intf_nets qdma_s_axi_reg] [get_bd_intf_pin
 # MAIN FLOW
 ##################################################################
 
-create_root_design ""
+# Link width (X2 or X8) and lane rate come from the CED's CTRL_LINK_WIDTH and
+# CTRL_LANE_RATE options (run.tcl); X2 and 64.0_GT/s when this script is
+# sourced on its own.
+if {![info exists link_width]} { set link_width X2 }
+if {![info exists lane_rate]} { set lane_rate 64.0_GT/s }
+create_root_design "" $link_width $lane_rate [expr {[info exists ddr_enabled] ? $ddr_enabled : 0}] [expr {[info exists ide_enabled] ? $ide_enabled : 0}]
 
 

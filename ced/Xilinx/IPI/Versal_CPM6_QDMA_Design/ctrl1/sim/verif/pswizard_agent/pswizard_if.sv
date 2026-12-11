@@ -1,3 +1,20 @@
+////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved
+// Portions of this file consist of AI-generated content.
+//
+// Licensed under the Apache License, Version 2.0 (the "License"). You may
+// not use this file except in compliance with the License. A copy of the
+// License is located at
+//
+//  http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+// WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+// License for the specific language governing permissions and limitations
+// under the License.
+////////////////////////////////////////////////////////////////////////
+
 // pswizard_if.sv — Portless SV interface for PS wizard interface monitoring
 //
 // Captures the CPM PCIe-to-NOC AXI interfaces and DMA IRQ vector exposed
@@ -125,8 +142,8 @@ interface pswizard_if ();
 
   // ----------------------------------------------------------------
   // cpm_axi_pl0 / cpm_axi_pl1 / cpm_axi_pl3 -- for cross-correlation with
-  // PSW_DMA_IRQ in the same log stream. Same wire names/widths as this
-  // project's own qdma_boundary_probe.sv uses for cpm_axi_pl0-3 at the
+  // PSW_DMA_IRQ in the same log stream. Same wire names/widths as
+  // bind.qdma_boundary_probe.sv uses for cpm_axi_pl0-3 at the
   // IP-boundary scope; here they are read one level up, at the ps_wizard_0
   // BD-cell scope (same convention as the NOC0/NOC1 groups above). No pl2
   // group — does not exist on this BD. pl3 is gated behind `ENABLE_PL3_BIND.
