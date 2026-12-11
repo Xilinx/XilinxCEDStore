@@ -17,7 +17,7 @@ proc addOptions {DESIGNOBJ PROJECT_PARAM.PART} {
   # DDR (LPDDR5) is only available on the VPK360 (vsvc3340) part
   set ddr_ok [string match "*vsvc3340*" ${PROJECT_PARAM.PART}]
   return [list \
-    [dict create name "CTRL_CONFIG" type "string" value "Controller_1" enabled true \
+    [dict create name "CTRL_CONFIG" type "string" value "Controller_0" enabled true \
       value_list {Controller_0 Controller_1 Dual_Controller}] \
     [dict create name "IDE" type "boolean" value "false" enabled [expr {$ddr_ok ? "true" : "false"}]] \
     [dict create name "DDR_EN" type "boolean" value "false" enabled [expr {$ddr_ok ? "true" : "false"}]] \

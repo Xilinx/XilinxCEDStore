@@ -20,7 +20,7 @@ proc createDesign {design_name options} {
   # ----------------------------------------------------------------
   # Parse controller config, lane rate and link width
   # ----------------------------------------------------------------
-  set ctrl_config [get_opt $options CTRL_CONFIG    "Controller_1"]
+  set ctrl_config [get_opt $options CTRL_CONFIG    "Controller_0"]
   set lane_rate   [get_opt $options CTRL_LANE_RATE "64.0_GT/s"]
   set link_width  [get_opt $options CTRL_LINK_WIDTH "X4"]
   set link_width_int [string index $link_width end]

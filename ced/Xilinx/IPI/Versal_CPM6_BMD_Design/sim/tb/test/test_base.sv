@@ -42,8 +42,9 @@ class test_base extends uvm_test;
     // be put in the cfg db. A user can specify the below
     // `include via incdir to take precedence over the empty one.
     env_cfg = tb_env_cfg::type_id::create("env_cfg");
+    setup_env_cfg();
     `include "setup_env_cfg.sv"
-    if (env_cfg != null)
+    if (!env_cfg.is_default())
       uvm_config_db#(tb_env_cfg)::set(this, "env", "env_cfg", env_cfg);
     // These control all agent setup before time=0
     vip_cfg = generic_config::type_id::create("vip_cfg");
@@ -193,6 +194,9 @@ class test_base extends uvm_test;
   virtual task post_shutdown_phase(uvm_phase phase);
     `uvm_info("RUNSTATE", "--- Entering post_shutdown_phase ---", UVM_MEDIUM)
   endtask
+
+  // Callback that extended classes can implement. 
+  virtual function void setup_env_cfg(); endfunction
 
 `ifdef CPM6_VIVADO 
   `ifndef QEMU_PS
