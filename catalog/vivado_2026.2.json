@@ -195,11 +195,11 @@
         "name": "cpm6_bmd",
         "display": "Versal CPM6 BMD Design",
         "latest_revision": "1.0",
-        "commit_id": "f95a9cf4d02fa179a1f87b6d20cb21518a238621",
+        "commit_id": "ddfe531145c9601b2c45b38c70ce0b6f82f7c2df",
         "revisions": [
           {
             "revision": "1.0",
-            "commit_id": "f95a9cf4d02fa179a1f87b6d20cb21518a238621",
+            "commit_id": "ddfe531145c9601b2c45b38c70ce0b6f82f7c2df",
             "date": "25-09-2026:04:51:43",
             "history": "Added board Versal CPM6 BMD Design v1.0"
           }
