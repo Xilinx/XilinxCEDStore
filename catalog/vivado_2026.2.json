@@ -258,11 +258,11 @@
         "name": "cpm6_dma",
         "display": "Versal CPM6 DMA Design",
         "latest_revision": "1.0",
-        "commit_id": "01ccf991df78ca6625821a29ea24fb1165a09a5a",
+        "commit_id": "9583c07a5974f1749f494103b02f09e1d810315b",
         "revisions": [
           {
             "revision": "1.0",
-            "commit_id": "01ccf991df78ca6625821a29ea24fb1165a09a5a",
+            "commit_id": "9583c07a5974f1749f494103b02f09e1d810315b",
             "date": "25-09-2026:04:51:43",
             "history": "Added board Versal CPM6 DMA Design v1.0"
           }
