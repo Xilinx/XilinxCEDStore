@@ -197,7 +197,7 @@ module pl_example #(
     localparam logic [31:0] DESIGN_VERSION    = {16'hAA00, MULTI_FUNC_DESIGN, 7'd0, 8'h03};
     // H2C_GLB_BASE: CPM6's fixed per-direction slot count on its real dma_irq/trigger_pending
     // bus — C2H always occupies bits [63:0], H2C always [127:64], regardless of configured
-    // PF/VF count. This is silicon-fixed, NOT derived from NUM_CHN/NUM_VFS_PER_PF (unlike
+    // PF/VF count. This is NOT derived from NUM_CHN/NUM_VFS_PER_PF (unlike
     // NUM_CHN, which only counts REAL configured functions and correctly shrinks below 64).
     // Must be kept in sync with axil_slave.sv's own H2C_GLB_BASE.
     localparam int H2C_GLB_BASE = 64;
@@ -232,8 +232,7 @@ logic [31:0]    irq_clr_rd_h2c_status;  // from axil_slave: per-channel H2C stat
 // FLR-done handshake (0x4C flr_done_trig) -- must be declared before axil_slave's instantiation
 // below, which connects these as port expressions; declaring them only at their point of use
 // near the FLR controller (further down this file) left them as implicitly-declared 1-bit nets
-// here, silently conflicting with the real NUM_CHN-wide declaration later -- a real bug caught by
-// xvlog (Vivado synthesis tolerated it silently, auto-widening the net rather than erroring).
+// here, silently conflicting with the real NUM_CHN-wide declaration later.
 logic [NUM_CHN-1:0] vf_flr_done_req;     // from axil_slave: per-channel set when that function writes 0x4C
 logic           flr_done_req_clr;       // to axil_slave: 1-cycle pulse, channel consumed
 logic [5:0]     flr_done_req_clr_chn;   // to axil_slave: local channel index that was consumed
@@ -251,9 +250,7 @@ logic           int_write_ack;
 logic [31:0] irq_status;
 logic [31:0] msix_dbg_snapshot;
 logic [31:0] msix_dbg_events;
-logic [31:0] dbg_last_int_read_data;  // last raw value read from CPM6 INT_STATUS (+0x84) via DBI
-                                       // — held (not zeroed later), for cross-checking against
-                                       // whatever the driver independently reads/writes on ack.
+logic [31:0] dbg_last_int_read_data;
 logic        pcie_msix_req_d;
 logic        pcie_msix_grant_d;
 logic        pcie_msix_error_d;
@@ -581,27 +578,7 @@ end
 	      if (dma_irq[chn_num]) begin
             if (irq_chn_dma_mode[0] && !ll_phase1_done_r[chn_num]) begin
                 // Phase 1 not yet confirmed done for this channel: read status,
-                // then write the clear. Rolled back to the single ll_phase1_done_r
-                // gate (per-channel phase1_in_progress_r no longer blocks
-                // re-entry) — this channel WILL be re-presented by the arbiter
-                // while CPM6 is still settling, and each re-presentation redoes
-                // the read+clear. Wasteful but intentional for now: the earlier
-                // "block re-entry" optimization is suspected of interfering with
-                // whatever CPM6 needs to actually accept the clear, so it's
-                // rolled back until that's root-caused.
-                // phase1_in_progress_r is still set here purely for BAR1+0xA4-0xB0
-                // debug visibility — it no longer gates anything in this SM.
-                //
-                // TODO(retry-limit guard): this read+clear currently retries with
-                // NO LIMIT for as long as dma_irq[chn] stays high and
-                // ll_phase1_done_r[chn] stays 0 — if CPM6 never drops the line,
-                // this spins forever and (since int_read_req/int_write_req have
-                // top DBI priority) can starve other channels' DBI traffic.
-                // Deliberately left unguarded for now to test whether repeated
-                // attempts are what CPM6 actually needs. Once that's answered,
-                // add a per-channel retry counter (~5 attempts) here: on exceeding
-                // it, give up on this channel (e.g. set a new sticky "phase1 clear
-                // exhausted" debug bit) instead of retrying indefinitely.
+                // then write the clear.
                 phase1_in_progress_r[chn_num] <= 1'b1;
                 phase1_c2h_mode_r[chn_num]    <= irq_chn_dma_mode[1];
                 phase1_clr_r                  <= 1'b1;
@@ -645,7 +622,7 @@ end
 	      ll_c2h_mode_clr <= 1'b0;  // deassert after one-cycle pulse
 	      if (int_read_ack) begin
            int_read_req <= 1'b0;
-           dbg_last_int_read_data <= int_read_data;  // capture raw +0x84 value regardless of caller
+           dbg_last_int_read_data <= int_read_data;
            if (phase1_clr_r) begin
                // Phase 1 path: use the read value (masked to the 3 real
                // clearable bits) as write-to-clear data for +0x8C.
@@ -662,8 +639,6 @@ end
 	             if (ll_phase1_done_r[chn_num]) begin
 	                 // Phase 2 LL DMA complete: clear tracking flags and return to IDLE.
 	                 // ll_disable (+0x34=0) is handled by Phase 1 context flush (ctxt_write_addr[0])
-	                 // before the next doorbell; CPM6 ignores +0x34 writes during post-LL-DMA
-	                 // wind-down so writing it here is unnecessary.
 	                 ll_phase1_done_r[chn_num] <= 1'b0;
 	                 if (ll_c2h_mode_r[irq_local_chn]) begin
 	                     ll_phase1_done_r[chn_num | 7'(H2C_GLB_BASE)] <= 1'b0;
@@ -764,7 +739,7 @@ assign irq_chn = c2h_chn_vld ? c2h_chn_num : h2c_chn_num;
 // only 2 currently assigned:
 //   C2H -> 0
 //   H2C -> 2
-// Vectors 1, 3-7 are unused/reserved for now.
+// Vectors 1, 3-7 are unused/reserved.
 // Vector is table-relative; pcie_msix_func_num selects which PF MSI-X table.
 assign dma_msix_vector_num   = c2h_chn_vld ? 11'd0 :
                                 h2c_chn_vld ? 11'd2 :
@@ -871,9 +846,6 @@ assign ctxt_rd_chn = ctxt_chn_lat;
 //   C2H base = 0xFC6C_0000 + 0x000 + (chn * 0x400)
 //   Registers: ll_disable(+0x34=0), size(+0x1C), src_lo(+0x20), src_hi(+0x24),
 //              dst_lo(+0x28), dst_hi(+0x2C), doorbell(+0x04)
-// +0x34=0 is written BEFORE the doorbell (channel is idle) — CPM6 ignores this
-// write in the post-LL-DMA wind-down state, so ctxt_write_addr[0] is the sole
-// reliable ll_disable opportunity.
 // Built from ctxt_chn_lat/ctxt_rd_regs (the arbitrated channel currently
 // being flushed), not the live bus sideband — multiple functions can have
 // triggers queued, so the channel being flushed may differ from whatever
@@ -890,9 +862,6 @@ assign ctxt_rd_chn = ctxt_chn_lat;
     ctxt_base = ctxt_is_c2h ? (32'hFC6C_0000 + (ctxt_local_chn * 32'h400))
                              : (32'hFC6C_0000 + 32'h200 + (ctxt_local_chn * 32'h400));
     // Write[0]: clear ll_enable BEFORE doorbell — channel is idle at this point
-    // so CPM6 accepts the write. This is the sole ll_disable write; CPM6 ignores
-    // writes to +0x34 during post-LL-DMA wind-down so no additional write is needed
-    // after Phase 2 completion.
     ctxt_write_addr[0] = ctxt_base + 32'h34; // LL mode disable
     ctxt_write_data[0] = 32'h0;
     ctxt_write_addr[1] = ctxt_base + 32'h1C; // Size
@@ -999,27 +968,13 @@ always @(posedge clk) begin
           sm_dbi    <= DBI_WR;
           st_dbi_wr <= 1'b1;
         end else if (ctxt_grant_vld_r && !ctxt_rr_advance && !ctxt_rr_advance_r) begin // Phase 1: Simple DMA context flush
-          // ctxt_rr_advance/_r guard: when DBI_CTXT_WR_DN fires, ctxt_rr_advance=1 and
-          // trigger_clear_vld=1 are both asserted on the same cycle that sm_dbi returns
-          // to DBI_IDLE. axil_slave's trigger_pending_r and the arbiter's internal
-          // last_served both clear/advance one cycle later, so the raw (unregistered)
-          // ctxt_grant_vld is still stale-1 for that entire cycle — and because
-          // ctxt_grant_vld_r is itself registered from that raw value, the staleness
-          // shows up in ctxt_grant_vld_r one cycle further out still, after
-          // ctxt_rr_advance has already reverted to 0. Without both terms, DBI_IDLE
-          // would spuriously re-trigger the same channel's 7-write context flush
-          // (including doorbell) a second time. ctxt_rr_advance covers the first stale
-          // cycle, ctxt_rr_advance_r (its registered copy) covers the second.
+          // Guard: do not re-trigger the same channel while the previous grant is still being retired.
           ctxt_chn_lat <= ctxt_grant_chn_r;
           sm_dbi    <= DBI_CTXT_WR;
           st_dbi_wr <= 1'b1;
           wr_count  <= 4'd0;
         end else if (ll_grant_vld_r && !ll_rr_advance && !ll_rr_advance_r) begin  // Phase 2: LL DMA programming
-          // ll_rr_advance/_r guard: same two-stage staleness as ctxt_rr_advance above —
-          // ll_pending_r[chn] and the LL arbiter's last_served both update one cycle
-          // after ll_rr_advance fires, and ll_grant_vld_r's own registration pushes the
-          // stale window out one cycle further. Both terms needed to prevent spurious
-          // re-entry into DBI_LL_WR (a duplicate LL doorbell) for the same channel.
+          // Guard: do not re-trigger the same channel while the previous grant is still being retired.
           ll_chn_lat <= ll_grant_chn_r;
           sm_dbi    <= DBI_LL_WR;
           st_dbi_wr <= 1'b1;
@@ -1444,12 +1399,6 @@ logic [31:0] flr_error_data_r;
 localparam logic [21:0] FLR_TIMEOUT_CYCLES = 22'd2_500_000;
 localparam logic [10:0] FLR_MSIX_VECTOR    = 11'd6;
 
-// SR-IOV Extended Capability's NumVFs register offset within one PF's own config-space window --
-// confirmed empirically (a live `lspci -vvv` dump of this exact CPM6 build showed "Capabilities:
-// [228 v1] Single Root I/O Virtualization (SR-IOV)"), and NumVFs sits at capability-base+0x10 per
-// the PCIe spec (bits[15:0] of that dword). This offset is fixed by CPM6's build-time extended-
-// capability ordering, not something that varies at runtime -- if this design's CPM6_CONFIG ever
-// changes capability ordering, re-confirm via a fresh lspci dump before trusting this constant.
 localparam logic [31:0] FLR_SRIOV_NUMVFS_CAP_OFFSET = 32'h238;
 
 localparam logic [2:0] FLR_IDLE         = 3'b000,
@@ -1463,7 +1412,7 @@ localparam logic [2:0] FLR_IDLE         = 3'b000,
 logic [2:0]                 flr_state_r;
 logic [PF_W-1:0]            flr_pf_num_r;
 logic [VF_SLOT_W-1:0]       flr_vf_idx_r;         // dual-use: VF being sent to (SEND_VF/_GAP), or
-                                                   // free-running ack-clear scan index (WAIT_DONE)
+                                                   // scan index (WAIT_DONE)
 logic [NUM_VFS_PER_PF-1:0]  flr_vf_done_bitmap_r;
 logic [21:0]                flr_timeout_cnt_r;
 
@@ -1472,7 +1421,7 @@ logic [21:0]                flr_timeout_cnt_r;
 // misconfigured/larger-than-expected register value. flr_active_vf_mask_r is the corresponding
 // bitmask (low flr_num_vfs_r bits set): both the fan-out loop bound and the all-acked/error-bitmap
 // checks below are masked by it, so VF slots beyond what the driver actually enabled can never
-// cause a false FLR timeout/error (see the "no VFs enabled" bug this was added to fix).
+// cause a false FLR timeout/error.
 logic [VF_SLOT_W-1:0]       flr_num_vfs_r;
 logic [NUM_VFS_PER_PF-1:0]  flr_active_vf_mask_r;
 
@@ -1556,8 +1505,7 @@ always_ff @(posedge clk) begin
                                       ? VF_SLOT_W'(NUM_VFS_PER_PF)
                                       : VF_SLOT_W'(dbi_rd_data[15:0]);
                     flr_numvfs_rd_req    <= 1'b0;
-                    // Clamp to NUM_VFS_PER_PF (this PL hardware's max statically-sized slot count)
-                    // in case the register ever reads back something larger than expected.
+                    // Clamp to NUM_VFS_PER_PF in case the register reads back a larger value.
                     flr_num_vfs_r        <= clamped_num_vfs;
                     flr_active_vf_mask_r <= {NUM_VFS_PER_PF{1'b1}} >> (NUM_VFS_PER_PF - clamped_num_vfs);
                     if (dbi_rd_data[15:0] == 16'd0) begin
@@ -1601,9 +1549,7 @@ always_ff @(posedge clk) begin
 
             FLR_WAIT_DONE: begin
                 flr_vf_done_bitmap_r <= flr_vf_done_now;
-                // Free-running ack-clear scan (see flr_done_req_clr/_chn above) -- keep walking
-                // every cycle regardless of completion/timeout below, so any VF that acks right at
-                // the boundary still gets its axil_slave bit cleared before FLR_IDLE is re-entered.
+                // Scan VF acknowledgements every cycle until FLR_IDLE is re-entered.
                 flr_vf_idx_r <= (flr_vf_idx_r == NUM_VFS_PER_PF-1) ? '0 : flr_vf_idx_r + 1'b1;
 
                 // Masked by flr_active_vf_mask_r so VF slots the driver never enabled (bits above

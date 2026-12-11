@@ -33,9 +33,7 @@
 //                                  own fixed channel assignment without hardcoding it.
 //   0x54-0x5C    reserved for future functional registers (unimplemented; reads 0, writes no-op)
 //
-// Debug registers moved to 0x60+ (was 0x4C+) on 2026-09-24 to free up 0x4C-0x5C above for
-// functional registers like flr_done_trig — every debug register kept its relative order and
-// spacing, just shifted +0x14 bytes (+5 word-index) as a block:
+// Debug status registers:
 //   0x60         dbg_pf_trigger    read-only: last accepted AW/trigger metadata
 //                                             [2:0]=last_aw_pf_num [3]=last_aw_vfunc_active
 //                                             [11:4]=last_aw_vfunc_num [16:12]=last_aw_word_idx
@@ -60,61 +58,6 @@
 //                                            [10]=pending_any_ack [11]=write_commit
 //                                            [16:12]=wr_count [17]=any C2H chn pending
 //                                            [18]=any H2C chn pending [19]=reserved
-//
-// LL mode debug registers (read-only, added for two-phase LL DMA visibility):
-//   0x94-0xA0    ll_pending[127:0]   4×32-bit: per-global-channel Phase 2 trigger pending
-//                                    [63:0]=C2H chn 0-63, [127:64]=H2C chn 0-63
-//                                    Bit set = channel awaiting FPGA LL DBI write sequence
-//   0xA4-0xB0    ll_phase1_done[127:0] 4×32-bit: channels between Phase 1 IRQ and Phase 2 MSI-X
-//                                    Bit set = channel's Phase 1 Simple DMA done, Phase 2 in flight
-//   0xB4         ll_status           read-only: live LL SM control signals
-//                                    [6:0]=ll_chn_lat (channel in DBI_LL_WR)
-//                                    [16:10]=ll_grant_chn (next LL arbiter grant)
-//                                    [17]=ll_rr_advance (LL write done pulse)
-//                                    [18]=ll_grant_vld (LL arbiter has pending grant)
-//                                    [19]=ll_p1_arm (Phase 2 arm pulse)
-//                                    [20]=phase1_clr_r (Phase 1 CPM6 irq clear in progress)
-//   0xB8-0xC4    phase1_in_progress[127:0] 4×32-bit: channels where Phase 1 irq-clear DBI write
-//                                    has been issued but dma_irq has not yet deasserted.
-//                                    Bit set = Phase 1 clear write landed in CPM6, FPGA
-//                                    is waiting for CPM6 to drop dma_irq before arming Phase 2.
-//                                    Key debug: if bit stays set for long, CPM6 is slow to
-//                                    deassert dma_irq after the +0x8C write for that channel.
-//   0xC8         run_status        read-only: live LL DMA status diagnostic register
-//                                  Live fields updated every clock; [5:4] are sticky errors.
-//                                  [2:0]=phase: 0=idle 1=Ph1-running 2=Ph2-LL-DBI
-//                                               3=Ph2-DMA-running 4=MSI-X-inflight
-//                                               5=done/waiting-host-clear
-//                                  [3]=trigger_pending  [4]=MSI-X-err(sticky)
-//                                  [5]=Guard2-fired(sticky)  [6]=start_int  [7]=grant_vld
-//                                  [14:8]=chn_num  [16]=ll_pending  [17]=ll_phase1_done
-//                                  [20:18]=sm_int  [23:21]=sm_dbi
-//                                  Sticky bits cleared by host write to 0xCC.
-//   0xCC         run_status_clr    write-only: any host write clears run_status; reads 0x0
-//   0xD0         dbg_last_int_read_data  read-only: last raw value read from CPM6 INT_STATUS
-//                                  (+0x84) via DBI, for either the Phase 1 clear-write or the
-//                                  Phase 2/Simple completion path. Held (not zeroed later) so
-//                                  it survives past the host ack, unlike 0x24/0x44.
-//   0xD4         dbg_last_clr_wdata  read-only: last write-data value the host driver actually
-//                                  wrote to 0x28 (c2h_irq_clr_trig) or 0x48 (h2c_irq_clr_trig),
-//                                  captured only for channel DBG_CHN (default: local channel 1 /
-//                                  PF1). Cross-check against 0xD0: if the driver's own value and
-//                                  the FPGA's captured status don't match, that's the ack-clear bug.
-//   0xD8         dbg_h2c_access_seen read-only, sticky: [0]=driver has read 0x44 (h2c_irq_status)
-//                                  at least once, [1]=driver has written 0x48 (h2c_irq_clr_trig)
-//                                  at least once — both scoped to channel DBG_CHN only.
-//                                  [2]=dma_irq[DBG_H2C_GLB_CHN] was observed to rise (0->1) while
-//                                  ll_phase1_done was already 1 for that channel — i.e. this
-//                                  specific interrupt assertion is confirmed to be Phase 2's own
-//                                  completion, not a re-presentation of Phase 1's own irq.
-//                                  [3]=reserved (formerly the Phase 1->Phase 2 handoff delay
-//                                  countdown-done flag; the delay was removed — proved unnecessary
-//                                  once the actual PCIe-wedge root cause, a spurious duplicate DBI
-//                                  doorbell, was fixed — and always reads 0 now).
-//                                  Cleared by the same host write to 0xCC that clears run_status's
-//                                  other sticky bits.
-//   0xDC         reserved, unimplemented (formerly ph1_ph2_delay_cfg — removed, see 0xD8 [3]).
-//                                  Reads 0; writes are a no-op.
 //
 // Per-channel context storage:
 //   regs_c2h/regs_h2c are indexed by DMA channel (0-63), derived from the AW/AR
@@ -264,8 +207,7 @@ module axil_slave #(
     // ---------- LL DMA run status dashboard ----------
     input  logic [31:0]  run_status,              // sticky run health register driven by pl_example
     output logic         run_status_clr,          // 1-cycle pulse: host wrote BAR1+0xB8
-    // ---------- Ack-path cross-check debug (added to chase the host-ack clear-write bug) ----------
-    input  logic [31:0]  dbg_last_int_read_data   // last raw value read from CPM6 INT_STATUS via DBI
+    input  logic [31:0]  dbg_last_int_read_data
 );
 
     localparam logic [31:0] VERSION_REG = VERSION_VALUE;
@@ -297,11 +239,10 @@ module axil_slave #(
     localparam int H2C_IRQ_CLR_WI    = 5'd18;
     localparam int FLR_DONE_TRIG_WI  = 6'd19;  // 0x4C: flr_done_trig register
     localparam int DMA_MODE_WI       = 5'd3;   // 0x0C: dma_mode register
-    localparam int DBG_CHN           = 1;      // channel of interest for ack-path debug capture (PF1, local chn 1)
-    // H2C_GLB_BASE: CPM6's fixed per-direction slot count (silicon-fixed, NOT derived from
-    // NUM_CHN/NUM_VFS_PER_PF) — must match pl_example.sv's H2C_GLB_BASE.
+    localparam int DBG_CHN           = 1;
+    // H2C_GLB_BASE: must match pl_example.sv's H2C_GLB_BASE.
     localparam int H2C_GLB_BASE      = 64;
-    localparam int DBG_H2C_GLB_CHN   = H2C_GLB_BASE + DBG_CHN;  // H2C global index of DBG_CHN (65)
+    localparam int DBG_H2C_GLB_CHN   = H2C_GLB_BASE + DBG_CHN;
 
     // ----------------------------------------------------------------
     // Register file — per-channel (0-63), one 5-register bank per direction
@@ -319,9 +260,7 @@ module axil_slave #(
     logic [31:0] dbg_last_clr_wdata;   // last write-data value the driver wrote to 0x28/0x48 irq_clr_trig
     logic dbg_h2c_status_rd_seen;      // sticky: driver has read 0x44 (h2c_irq_status) at least once
     logic dbg_h2c_clr_wr_seen;         // sticky: driver has written 0x48 (h2c_irq_clr_trig) at least once
-    logic dbg_irq_rose_after_ph1;      // sticky: dma_irq[DBG_H2C_GLB_CHN] rose while ll_phase1_done
-                                       // was already 1 — confirms this assertion is Phase 2's own
-                                       // completion, not a re-presentation of Phase 1's own irq.
+    logic dbg_irq_rose_after_ph1;      // sticky
     logic [127:0] dma_irq_d;           // 1-cycle-delayed dma_irq, for rising-edge detection above
 
     // ----------------------------------------------------------------
@@ -742,7 +681,7 @@ module axil_slave #(
                     48: s_axil_rdata <= ll_p1_deassert_seen[95:64];  // 0xC0 phase1_in_progress H2C 0-31
                     49: s_axil_rdata <= ll_p1_deassert_seen[127:96]; // 0xC4 phase1_in_progress H2C 32-63
                     50: s_axil_rdata <= run_status;                  // 0xC8 LL DMA run status dashboard
-                    52: s_axil_rdata <= dbg_last_int_read_data;       // 0xD0 last raw CPM6 INT_STATUS read via DBI
+                    52: s_axil_rdata <= dbg_last_int_read_data;       // 0xD0
                     53: s_axil_rdata <= dbg_last_clr_wdata;           // 0xD4 last driver write-data to irq_clr_trig (0x28/0x48)
                     54: s_axil_rdata <= {28'b0, 1'b0, dbg_irq_rose_after_ph1, dbg_h2c_clr_wr_seen, dbg_h2c_status_rd_seen}; // 0xD8 [3]=reserved (was Ph1->Ph2 delay ran) [2]=irq rose after Ph1 done [1]=0x48 write seen [0]=0x44 read seen
                     default: s_axil_rdata <= 32'h0;
@@ -754,11 +693,8 @@ module axil_slave #(
     end
 
     // ----------------------------------------------------------------
-    // dbg_h2c_status_rd_seen / dbg_h2c_clr_wr_seen: sticky "driver touched
-    // this register" flags for the H2C ack path, scoped to a single debug
-    // channel (DBG_CHN) so activity on other channels doesn't mask the one
-    // actually under test. Cleared by the same host write to 0xB8 that
-    // clears run_status's other sticky bits.
+    // dbg_h2c_status_rd_seen / dbg_h2c_clr_wr_seen: sticky flags for the H2C ack path
+    // (channel DBG_CHN). Cleared by the host write that clears run_status sticky bits.
     // ----------------------------------------------------------------
     always_ff @(posedge clk) begin
         if (!reset_n || run_status_clr) begin
@@ -775,13 +711,8 @@ module axil_slave #(
     end
 
     // ----------------------------------------------------------------
-    // dbg_irq_rose_after_ph1: rising-edge detector on dma_irq[DBG_H2C_GLB_CHN]
-    // qualified by ll_phase1_done at the same cycle. Only sets if the edge
-    // is observed while ll_phase1_done is already 1 — i.e. Phase 1 has
-    // already been confirmed done for this channel, so this specific
-    // dma_irq assertion can only be Phase 2's own completion, not a
-    // re-presentation of Phase 1's own (already-serviced) interrupt.
-    // Cleared by the same host write to 0xB8 that clears other stickies.
+    // dbg_irq_rose_after_ph1: sticky flag, set on a rising edge of dma_irq[DBG_H2C_GLB_CHN]
+    // while ll_phase1_done is already 1.
     // ----------------------------------------------------------------
     always_ff @(posedge clk) begin
         if (!reset_n) begin

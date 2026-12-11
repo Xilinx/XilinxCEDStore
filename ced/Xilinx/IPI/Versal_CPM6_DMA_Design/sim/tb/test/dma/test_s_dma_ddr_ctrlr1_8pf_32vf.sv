@@ -13,7 +13,7 @@
 //   +VFNUM_GLOBAL     CPM6 HDMA FUNC_NUM "vf" field = global VF index (default: PF-relative)
 //   +KEEP_CFG_RETRY   leave CPM6 ATTR_REG_0.app_req_retry_en as the CDO sets it (default: cleared after the CDO load)
 //
-// PL register map in each function's BAR1 (design ctrl1ep_g6x8_hdma_ddr_8pf_32vf, axil_slave.sv):
+// PL register map in each function's BAR1 ( axil_slave.sv):
 //   0x00 version (0xAA000003)   0x50 chn_local_num (this function's channel = (vf+1)*8 + pf)
 //   C2H: 0x10 size, 0x14 src_lo, 0x18 src_hi, 0x1C dst_lo, 0x20 dst_hi (TRIGGER), 0x24 status, 0x28 irq clear
 //   H2C: 0x30 size, 0x34 src_lo, 0x38 src_hi, 0x3C dst_lo, 0x40 dst_hi (TRIGGER), 0x44 status, 0x48 irq clear
